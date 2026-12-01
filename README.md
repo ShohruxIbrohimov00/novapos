@@ -724,6 +724,26 @@ Ekranlar: **telefon** (< 768 px) — pastki menyu; **planshet** (768+) — ixcha
 Hech narsa qilish shart emas — tayyor build `webapp/static/app/` da, repoda turibdi.
 **Serverda Node.js kerak emas.**
 
+### Yangilanish do'kondagi telefonlarga qanday yetib boradi
+
+Ilova telefonda keshdan ochiladi (tez va internetsiz ishlashi uchun). Shuning uchun:
+
+- Har build `webapp/static/app/version.json` yozadi (versiya + hamma fayllar ro'yxati).
+- Ochiq ilova versiyani tekshiradi: ochilganda, har 30 daqiqada, oynaga qaytilganda va
+  internet tiklanganda. Farq bo'lsa — pastda **"Yangi versiya chiqdi — Yangilash"** chiqadi.
+- "Yangilash" bosilganda yangi fayllar avval keshga olinadi, keyin sahifa qayta yuklanadi.
+  Savat va oflayn sotuvlar saqlanib qoladi.
+- `version.json` keshlanmasligi kerak — `deploy/nginx.conf` dagi alohida `location` bunga
+  javob beradi (nginx sozlamasi yangilangan bo'lsa, serverga qayta nusxalab
+  `sudo nginx -t && sudo systemctl reload nginx` qiling).
+
+Sahifada kutilmagan xato bo'lsa, oq ekran o'rniga "Xatolik — qayta yuklash" oynasi chiqadi,
+menyu ishlab turadi. Xato matni server logiga yoziladi (`novapos.client`):
+
+```bash
+sudo journalctl -u novapos | grep novapos.client
+```
+
 ### Frontend'ni o'zgartirish (dasturchi uchun)
 
 Kerak: **Node.js 20+** (https://nodejs.org).
@@ -756,6 +776,39 @@ npm run build
 ```bash
 git add webapp/static/app frontend && git commit -m "Frontend: ..."
 ```
+
+### Testlar
+
+Har push va pull request'da GitHub o'zi tekshiradi (`.github/workflows/ci.yml`):
+backend testlari, frontend typecheck + testlar + build, va commit qilingan build
+manbaga mosligi. Qizil bo'lsa — serverga qo'yishdan oldin tuzating.
+
+Qo'lda ishga tushirish — backend (repo ildizidan, vaqtinchalik bazada, haqiqiy bazaga tegmaydi):
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+```
+
+```bash
+pytest
+```
+
+Frontend:
+
+```bash
+cd frontend && npm test
+```
+
+Nimalar tekshiriladi:
+
+- `tests/test_isolation.py` — bir do'kon boshqasining tovari, sotuvi, mijozi, xodimini
+  ko'ra/o'zgartira olmasligi (eng muhim xavfsizlik talabi)
+- `tests/test_sales.py` — sotuv, qoldiq, chegirma, nasiya, oflayn sotuv takrorlanmasligi,
+  bekor qilish, qaytarish
+- `tests/test_subscription.py` — obuna tugaganda bloklash va to'lov jarayoni
+- qolganlari: ombor, mijozlar, xodimlar, ta'minotchilar, hisobot, superadmin, sahifalar
+- `frontend/src/**/*.test.ts(x)` — savat, server so'rovlari, oflayn navbat, yangilanish
+  banneri, xatolik oynasi, Service Worker va ilova bazasi sxemasi bir xilligi
 
 ### Qoidalar
 
