@@ -1,34 +1,88 @@
-.cust-toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
-.cust-total { flex-shrink: 0; }
-.cust-total .ui-stat { padding: 6px var(--s3); text-align: right; }
-.cust-total .ui-stat__value { font-size: var(--fs-md); }
+/* ═══ Mijozlar va nasiya daftari ═══
+   telefon — ro'yxat; planshet — 2 ustun; kompyuter — jadval + o'ngda tafsilot */
 
-/* Ro'yxat: konteyner kengligiga qarab ustunlar (telefon 1, planshet 2, keng ekran 3) */
+/* ── Asboblar qatori ── */
+.cust-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.cust-toolbar__search { flex: 1 1 100%; min-width: 0; }
+.cust-toolbar__sort { width: 190px; }
+.cust-toolbar__sort .ui-select { height: 38px; }
+.cust-total { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+.cust-total span { font-size: var(--fs-xs); font-weight: 700; color: var(--text3); }
+.cust-total b { font-size: var(--fs-md); font-weight: 900; font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) { .cust-toolbar__sort { width: auto; flex: 1; } }
+@media (min-width: 1200px) {
+  .cust-toolbar { flex-wrap: nowrap; }
+  .cust-toolbar__search { flex: 0 1 420px; }
+}
+
+/* ── Daftar beti belgisi ── */
+.cust-page {
+  flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 64px; height: 64px; border-radius: var(--r-md); background: var(--primary-s); color: var(--primary); line-height: 1;
+  border: 1.5px dashed color-mix(in srgb, var(--primary) 35%, transparent);
+}
+.cust-page small { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; opacity: .75; }
+.cust-page b { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.cust-page--sm { width: 52px; height: 52px; }
+.cust-page--sm b { font-size: 19px; }
+
+
+/* ── Ro'yxat (telefon / planshet) ── */
 .cust-grid {
   list-style: none; margin: 0; padding: 0 0 var(--s4);
-  display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  display: grid; gap: var(--s2); grid-template-columns: 1fr;
 }
-.cust-row { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); min-height: 72px; }
-.cust-row__ava {
-  width: 44px; height: 44px; border-radius: var(--r-md); flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
-  background: var(--primary-s); color: var(--primary); font-weight: 900; font-size: var(--fs-lg);
+@media (min-width: 768px) { .cust-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); } }
+.cust-row {
+  width: 100%; display: flex; align-items: center; gap: var(--s3); padding: var(--s3); min-height: 76px; text-align: left;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); color: var(--text); font: inherit; cursor: pointer;
 }
-.cust-row__main { flex: 1; min-width: 0; }
+.cust-row:hover { border-color: var(--border2); }
+.cust-row.is-exact { border-color: var(--primary); }
+.cust-row__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .cust-row__name { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cust-row__phone { font-size: var(--fs-sm); color: var(--text3); margin-top: 2px; }
+.cust-row__phone { font-size: var(--fs-sm); color: var(--text3); }
 .cust-row__debt { flex-shrink: 0; font-size: var(--fs-sm); font-weight: 700; color: var(--text3); text-align: right; font-variant-numeric: tabular-nums; }
 .cust-row__debt.is-debt { color: var(--danger); font-size: var(--fs-md); font-weight: 900; }
 
-/* Detal oynasi */
-.cust-meta { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); color: var(--text2); font-size: var(--fs-sm); }
+/* ── Kompyuter: jadval + tafsilot ── */
+.cust-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 34%); gap: var(--s5); align-items: start; min-height: 100%; }
+.cust-split__detail {
+  position: sticky; top: 0; max-height: calc(100dvh - 190px); overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--s5);
+}
+.cust-table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
+.cust-table th {
+  position: sticky; top: 0; z-index: 1; text-align: left; padding: var(--s3) var(--s4); background: var(--surface2);
+  font-size: var(--fs-xs); font-weight: 800; color: var(--text3); text-transform: uppercase; letter-spacing: .03em; border-bottom: 1px solid var(--border);
+}
+.cust-table td { padding: var(--s3) var(--s4); border-bottom: 1px solid var(--border); vertical-align: middle; }
+.cust-table tbody tr:last-child td { border-bottom: none; }
+.cust-table tbody tr { cursor: pointer; }
+.cust-table tbody tr:hover td { background: var(--surface2); }
+.cust-table tbody tr[aria-selected='true'] td { background: var(--primary-s); }
+.cust-table tbody tr.is-exact td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
+.cust-table tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.cust-table td b { display: block; font-weight: 800; }
+.cust-table td small { display: block; color: var(--text3); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
+.cust-table .is-page { width: 72px; }
+.cust-table .is-num { text-align: right; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cust-table .is-muted { color: var(--text3); }
+
+/* ── Tafsilot (yon panel va oyna) ── */
+.cust-detail { display: flex; flex-direction: column; gap: var(--s4); }
+.cust-detail__head { display: flex; align-items: center; gap: var(--s3); }
+.cust-detail__title { flex: 1; min-width: 0; }
+.cust-detail__title h2 { font-size: var(--fs-lg); font-weight: 900; overflow: hidden; text-overflow: ellipsis; }
+.cust-meta { display: flex; flex-wrap: wrap; gap: 4px var(--s4); margin-top: 4px; color: var(--text2); font-size: var(--fs-sm); }
 .cust-meta__phone { color: var(--primary); font-weight: 700; text-decoration: none; }
+.cust-notes { margin: 0; padding: var(--s3); border-radius: var(--r-md); background: var(--warning-s); color: var(--text2); font-size: var(--fs-sm); }
 .cust-stats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
 .cust-pay { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); border-radius: var(--r-lg); background: var(--surface2); }
-.cust-pay__row { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
-.cust-actions { display: flex; gap: var(--s2); }
-.cust-actions > * { flex: 1; }
-.cust-h { font-size: var(--fs-md); font-weight: 800; margin-top: var(--s2); }
+.cust-pay__row { display: flex; align-items: center; gap: var(--s2); }
+.cust-pay__row .ui-tabs { flex: 1; }
+.cust-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.cust-h h3 { font-size: var(--fs-md); font-weight: 800; }
 .cust-hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
 .cust-hist__row {
   display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s3);
@@ -38,3 +92,176 @@
 .cust-hist__main { min-width: 0; }
 .cust-hist__sum { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .tone-success { color: var(--success); }
+.tone-danger { color: var(--danger); }
+
+/* ── Forma ── */
+.cust-form__top { display: grid; gap: var(--s3); grid-template-columns: 1fr; }
+@media (min-width: 520px) { .cust-form__top { grid-template-columns: minmax(0, 1fr) 140px; align-items: start; } }
+
+/* ═══ Mijozlar — telefon birinchi (yangi ko'rinish) ═══ */
+.cu-seg__n { padding: 0 6px; border-radius: 999px; background: var(--border); color: var(--text2); font-size: 11px; line-height: 18px; }
+
+.cu-list { list-style: none; margin: 0 0 var(--s4); padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.cu-row { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
+.cu-row:last-child { border-bottom: none; }
+.cu-row.is-exact { background: var(--primary-s); }
+.cu-row__open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 4px 8px 12px; color: var(--text); text-decoration: none; }
+.cu-row__open:hover .cu-row__name { color: var(--primary); }
+.cu-page {
+  flex-shrink: 0; min-width: 38px; height: 38px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 10px; background: var(--warning-s); color: var(--warning); font-weight: 900; font-size: 15px; font-variant-numeric: tabular-nums;
+}
+.cu-page--lg { min-width: 44px; height: 44px; font-size: 17px; }
+.cu-row__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cu-row__name { font-weight: 800; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-row__meta { font-size: 12px; font-weight: 600; color: var(--text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cu-row__debt { flex-shrink: 0; font-weight: 900; font-size: 15px; color: var(--text3); font-variant-numeric: tabular-nums; }
+.cu-row__debt.is-debt { color: var(--danger); }
+.cu-row__acts { flex-shrink: 0; display: flex; gap: 4px; padding: 0 8px 0 4px; }
+.cu-act {
+  width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--surface2); color: var(--text2); font-size: 14px; text-decoration: none; cursor: pointer;
+}
+.cu-act:hover { border-color: var(--primary); color: var(--primary); }
+.cu-act--pay { background: var(--success-s); border-color: transparent; color: var(--success); }
+@media (max-width: 380px) { .cu-row__last { display: none; } .cu-act { width: 36px; } }
+
+/* Qarz to'lash oynasi */
+.cu-pay { display: flex; flex-direction: column; gap: var(--s3); }
+.cu-pay__debt { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px; border-radius: 12px; background: var(--danger-s); color: var(--danger); }
+.cu-pay__debt span { font-weight: 800; }
+.cu-pay__debt b { font-size: var(--fs-xl); font-weight: 900; font-variant-numeric: tabular-nums; }
+.cu-methods { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cu-methods button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border: 1.5px solid var(--border);
+  border-radius: 12px; background: var(--surface); color: var(--text2); font: inherit; font-weight: 800; cursor: pointer;
+}
+.cu-methods button[aria-pressed='true'] { border-color: var(--primary); background: var(--primary-s); color: var(--primary); }
+
+/* Qarz tarixi sahifasi */
+.cu-head { gap: 10px; }
+.cu-head__main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cu-head__main h1 { margin: 0; font-size: 17px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-head__main span { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.tone-success { color: var(--success); }
+.ui-select.cu-period { width: 120px; }
+.cu-phone { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: var(--fs-sm); color: var(--primary); text-decoration: none; white-space: nowrap; }
+@media (max-width: 400px) { .cu-hide-xs { display: none; } }
+
+.cu-ledger-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.cu-ledger-sum > div { min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
+.cu-ledger-sum span { font-size: 11px; font-weight: 700; color: var(--text3); }
+.cu-ledger-sum b { font-size: 15px; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cu-ledger-sum .is-plus b { color: var(--danger); }
+.cu-ledger-sum .is-minus b { color: var(--success); }
+.cu-ledger-sum .is-end { background: var(--primary-s); border-color: transparent; }
+.cu-ledger-sum .is-end b { color: var(--primary); }
+
+.cu-ledger { list-style: none; margin: 0 0 var(--s4); padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.cu-led { border-bottom: 1px solid var(--border); }
+.cu-led:last-child { border-bottom: none; }
+.cu-led__row {
+  width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: none; background: none; text-align: left;
+  font: inherit; color: var(--text);
+}
+button.cu-led__row { cursor: pointer; }
+button.cu-led__row:hover { background: var(--surface2); }
+.cu-led__ico { flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
+.cu-led--debt .cu-led__ico { background: var(--danger-s); color: var(--danger); }
+.cu-led--pay .cu-led__ico { background: var(--success-s); color: var(--success); }
+.cu-led--ret .cu-led__ico { background: var(--surface3); color: var(--text2); }
+.cu-led__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cu-led__main b { font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-led__main small { font-size: 12px; color: var(--text3); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-led__r { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.cu-led__r b { font-size: 15px; font-weight: 900; }
+.cu-led__r small { font-size: 11px; color: var(--text3); font-weight: 700; }
+.cu-led--debt .cu-led__r b { color: var(--danger); }
+.cu-led--pay .cu-led__r b, .cu-led--ret .cu-led__r b { color: var(--success); }
+.cu-led.is-cancelled .cu-led__main b { text-decoration: line-through; color: var(--text3); }
+.cu-led__items { list-style: none; margin: 0; padding: 0 12px 10px 56px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text2); }
+.cu-led__items li { display: flex; justify-content: space-between; gap: 12px; }
+.cu-led__items span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cu-led__total { border-top: 1px dashed var(--border2); padding-top: 4px; font-weight: 800; color: var(--text); }
+.cu-danger { display: flex; justify-content: center; padding: var(--s2) 0 var(--s4); }
+/* Telefon: ismga ko'proq joy */
+@media (max-width: 480px) {
+  .cu-row__open { gap: 8px; padding-left: 10px; }
+  .cu-page:not(.cu-page--lg) { min-width: 32px; height: 32px; font-size: 14px; border-radius: 8px; }
+  .cu-act { width: 34px; height: 34px; font-size: 13px; }
+  .cu-row__acts { gap: 3px; padding-right: 6px; }
+}
+/* Tor telefon: daftar xulosasi 2×2 (summalar qisqarmasin) */
+@media (max-width: 420px) {
+  .cu-ledger-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cu-ledger-sum > div { flex-direction: row; justify-content: space-between; align-items: baseline; padding: 7px 10px; }
+}
+/* Kompyuter: ro'yxat va daftar — o'qish qulay kenglikda */
+@media (min-width: 1024px) {
+  .cu-list, .cu-ledger, .cu-ledger-sum { max-width: 960px; margin-left: auto; margin-right: auto; }
+  .cu-list ~ *, .cu-ledger ~ .cu-danger { max-width: 960px; margin-left: auto; margin-right: auto; }
+  .cu-row__open { min-height: 64px; }
+}
+
+/* ═══ Kompyuter (≥1024px): ro'yxat — to'liq kenglikdagi jadval ═══ */
+.cu-thead, .cu-row__col { display: none; }
+@media (min-width: 1024px) {
+  .cu-list { max-width: none; }
+  .cu-row__open, .cu-thead__cols {
+    display: grid; align-items: center; gap: 16px;
+    grid-template-columns: 56px minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) 150px;
+  }
+  .cu-row__open { min-height: 60px; padding: 8px 8px 8px 16px; }
+  .cu-row:hover { background: var(--surface2); }
+  .cu-row__meta { display: none; }
+  .cu-row__name { font-size: 15px; }
+  .cu-row__col { display: block; font-size: 14px; font-weight: 600; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cu-row__debt { text-align: right; font-size: 16px; }
+  .cu-row__acts { width: 104px; justify-content: flex-end; padding: 0 16px 0 8px; }
+
+  .cu-thead { display: flex; align-items: center; background: var(--surface2); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 1; }
+  .cu-thead__cols { flex: 1; min-width: 0; padding: 10px 8px 10px 16px; }
+  .cu-thead__cols span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs); font-weight: 800; color: var(--text3); text-transform: uppercase; letter-spacing: .03em; }
+  .cu-thead__cols .is-r { text-align: right; }
+  .cu-thead__acts { width: 104px; flex-shrink: 0; }
+}
+/* Planshet (768–1023px): qatorlar kengroq, telefon ko'rinadi */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .cu-row__open { min-height: 64px; padding-left: 14px; gap: 12px; }
+  .cu-row__name { font-size: 16px; }
+  .cu-row__meta { font-size: 13px; }
+}
+
+/* ═══ Qarz tarixi: 3 ta xulosa (Nasiyaga oldi · To'ladi · Qarzi) ═══ */
+.cu-ledger-sum { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cu-ledger-sum .is-plus b { color: var(--text); }
+.cu-ledger-sum .is-minus b { color: var(--success); }
+.cu-ledger-sum .is-end { background: var(--success-s); }
+.cu-ledger-sum .is-end b { color: var(--success); }
+.cu-ledger-sum .is-end.is-debt { background: var(--danger-s); }
+.cu-ledger-sum .is-end.is-debt b { color: var(--danger); }
+.cu-ledger-note { grid-column: 1 / -1; margin: 0; font-size: 12px; font-weight: 700; color: var(--text3); }
+@media (max-width: 420px) {
+  .cu-ledger-sum { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cu-ledger-sum > div { flex-direction: column; align-items: flex-start; }
+  .cu-ledger-sum b { font-size: 14px; }
+}
+/* Planshet va kompyuter: to'liq kenglik, kattaroq raqamlar, qatorlar kengroq */
+@media (min-width: 768px) {
+  .cu-ledger-sum { gap: 10px; margin-bottom: 12px; }
+  .cu-ledger-sum > div { padding: 12px 16px; gap: 4px; border-radius: 12px; }
+  .cu-ledger-sum span { font-size: 13px; }
+  .cu-ledger-sum b { font-size: 22px; }
+  .cu-led__row { padding: 12px 16px; gap: 14px; }
+  .cu-led__ico { width: 40px; height: 40px; font-size: 16px; }
+  .cu-led__main b { font-size: 15px; }
+  .cu-led__main small { font-size: 13px; }
+  .cu-led__r b { font-size: 17px; }
+  .cu-led__r small { font-size: 12px; }
+  .cu-led__items { padding: 0 16px 12px 70px; font-size: 14px; }
+  .cu-head__main h1 { font-size: 20px; }
+  .cu-head__main span { font-size: 14px; }
+}
+@media (min-width: 1024px) {
+  .cu-list ~ *, .cu-ledger ~ .cu-danger, .cu-ledger, .cu-ledger-sum { max-width: none; }
+}

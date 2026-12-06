@@ -165,6 +165,8 @@ class SaleItemCreate(BaseModel):
     quantity:         float = Field(gt=0)
     price_out:        Optional[float] = None
     discount_percent: float = Field(default=0.0, ge=0, le=100)
+    # Chegirma so'mda (berilsa — foiz o'rniga). Chek chegirmasi kassada qatorlarga taqsimlanadi.
+    discount_amount:  Optional[float] = Field(default=None, ge=0)
 
 class SaleCreate(BaseModel):
     store_id:       int
@@ -172,6 +174,10 @@ class SaleCreate(BaseModel):
     items:          List[SaleItemCreate]
     payment_method: PaymentMethod
     paid_amount:    float = Field(ge=0)
+    # Aralash to'lov: shundan karta orqali (naqd qismi — paid_amount)
+    card_amount:    Optional[float] = Field(default=None, ge=0)
+    # Yaxlitlash, so'm: 85 500 → 85 000 (−500) yoki 86 000 (+500) — mayda pul yo'q
+    rounding:       float = Field(default=0, ge=-999, le=999)
     notes:          Optional[str] = None
     # Oflayn rejim: qurilma yaratgan noyob ID (qayta yuborilsa ikki marta yozilmaydi)
     client_uid:         Optional[str] = Field(default=None, max_length=64)
@@ -292,6 +298,8 @@ class SaleReturnCreate(BaseModel):
 
 class CustomerBase(BaseModel):
     full_name: str
+    # Daftar beti; bo'sh — keyingi bo'sh raqam avtomatik beriladi
+    page_number: Optional[int] = Field(default=None, ge=1, le=99999)
     phone:     Optional[str] = None
     address:   Optional[str] = None
     notes:     Optional[str] = None
@@ -301,6 +309,7 @@ class CustomerCreate(CustomerBase):
 
 class CustomerUpdate(BaseModel):
     full_name: Optional[str]  = None
+    page_number: Optional[int] = Field(default=None, ge=1, le=99999)
     phone:     Optional[str]  = None
     address:   Optional[str]  = None
     notes:     Optional[str]  = None
@@ -330,6 +339,13 @@ class DebtPaymentCreate(BaseModel):
     amount:         float = Field(gt=0)
     payment_method: PaymentMethod = PaymentMethod.naqd
     comment:        Optional[str] = None
+
+    @field_validator("payment_method")
+    @classmethod
+    def _single_method(cls, v):
+        if (v.value if hasattr(v, "value") else v) not in ("naqd", "plastik"):
+            raise ValueError("To'lov turi: naqd yoki plastik")
+        return v
 
 class DebtPaymentOut(_Base):
     id:             int
@@ -420,6 +436,15 @@ class SupplierPaymentCreate(BaseModel):
     amount:         float = Field(gt=0)
     payment_method: PaymentMethod = PaymentMethod.naqd
     comment:        Optional[str] = None
+    # Kassadan (smenadagi naqddan) berildi — kutilgan naqddan ayiriladi
+    from_cash:      bool = False
+
+    @field_validator("payment_method")
+    @classmethod
+    def _single_method(cls, v):
+        if (v.value if hasattr(v, "value") else v) not in ("naqd", "plastik"):
+            raise ValueError("To'lov turi: naqd yoki plastik")
+        return v
 
 
 # ============================================

@@ -21,8 +21,11 @@ from datetime import datetime, timedelta, timezone
 from fastapi.responses import JSONResponse
 from app import schemas, models, crud
 from app.database import get_db
+from app.timezone_utils import now_tashkent
 from app.dependencies import get_current_employee
 from app.websocket_manager import ws_manager
+from app.visibility import for_viewer
+from app.audit import audit, audit_commit, diff, fmt_money, fmt_qty
 
 router = APIRouter(tags=["Products"])
 
@@ -112,7 +115,7 @@ async def get_products(
         query = query.join(models.Category).filter(models.Category.name == category)
 
     products = query.options(joinedload(models.Product.category)).order_by(models.Product.name).all()
-    return JSONResponse([_fmt(p) for p in products])
+    return JSONResponse(for_viewer(employee, [_fmt(p) for p in products]))
 
 
 # ============================================================
@@ -129,7 +132,7 @@ def scan_product(
     p = crud.get_product_by_identifier(db, employee.store_id, code)
     if not p:
         raise HTTPException(404, "Mahsulot topilmadi")
-    return _fmt(p)
+    return for_viewer(employee, _fmt(p))
 
 
 # ============================================================
@@ -150,6 +153,7 @@ def create_category(
     db:       Session         = Depends(get_db),
     employee: models.Employee = Depends(get_current_employee),
 ):
+    _require_admin(employee, "Kategoriya qo'shish")
     data.name = (data.name or "").strip()
     if not data.name:
         raise HTTPException(400, "Kategoriya nomini yozing")
@@ -202,6 +206,7 @@ def get_supply_history(
     employee: models.Employee = Depends(get_current_employee),
 ):
     """Kirim tarixi — SupplyBatch lari"""
+    _require_admin(employee, "Kirim tarixi")
     start_dt = end_dt = None
     if start_date:
         try:   start_dt = datetime.strptime(start_date, "%Y-%m-%d")
@@ -222,10 +227,7 @@ def get_supply_history(
 
     result = []
     for b in batches:
-        emp_name = None
-        if b.created_by:
-            emp = crud.get_employee_by_id(db, b.created_by)
-            if emp: emp_name = emp.full_name
+        emp_name = b.creator.full_name if b.creator else None      # joinedload — qo'shimcha so'rovsiz
 
         result.append({
             "id":                b.id,
@@ -259,6 +261,7 @@ async def create_product(
     ✅ short_code bandligi tekshiriladi
     ✅ WebSocket: product_added broadcast
     """
+    _require_admin(employee, "Tovar qo'shish")
     data.name = (data.name or "").strip()
     if not data.name:
         raise HTTPException(400, "Mahsulot nomi bo'sh bo'lmasin")
@@ -287,6 +290,9 @@ async def create_product(
             raise HTTPException(400, f"'{data.barcode}' shtrix-kodi band: {exist.name}")
 
     product = crud.create_product(db, data, employee.store_id, created_by=employee.id)
+    audit_commit(db, employee, "product.create",
+                 f"{product.name}: yangi tovar, narx {fmt_money(product.price_out)}, qoldiq {fmt_qty(product.quantity)}",
+                 entity="product", entity_id=product.id)
 
     # Broadcast
     await ws_manager.broadcast(
@@ -309,6 +315,81 @@ async def create_product(
 # BITTA MAHSULOT
 # ============================================================
 
+def _ean13(body12: str) -> str:
+    s = sum(int(d) * (3 if i % 2 else 1) for i, d in enumerate(body12))
+    return body12 + str((10 - s % 10) % 10)
+
+
+@router.post("/{product_id}/barcode")
+def generate_barcode(
+    product_id: int,
+    db:       Session         = Depends(get_db),
+    employee: models.Employee = Depends(get_current_employee),
+):
+    """
+    Shtrix-kodi yo'q tovarga do'kon ichki EAN-13 kodi: 29 + do'kon (4 raqam) + tartib (6 raqam) + nazorat.
+    20–29 — xalqaro standartda do'kon ichi uchun ajratilgan. 20–28 — tarozi (kg qadoq) yorliqlariga qoldiriladi,
+    29 — faqat ichki kodlar: ikkalasi hech qachon bir xil raqam bo'lib qolmaydi. Yorliq chop etib yopishtiriladi.
+    """
+    _require_admin(employee, "Shtrix-kod yaratish")
+    p = db.query(models.Product).filter(
+        models.Product.id == product_id, models.Product.store_id == employee.store_id, models.Product.is_deleted == False,  # noqa: E712
+    ).first()
+    if not p:
+        raise HTTPException(404, "Mahsulot topilmadi")
+    if p.barcode:
+        raise HTTPException(400, f"Bu tovarda shtrix-kod bor: {p.barcode}")
+    prefix = f"29{employee.store_id % 10000:04d}"
+    used = {c for (c,) in db.query(models.Product.barcode).filter(
+        models.Product.store_id == employee.store_id, models.Product.barcode.like(f"{prefix}%"))}
+    seq = len(used) + 1
+    while True:
+        code = _ean13(f"{prefix}{seq:06d}")
+        if code not in used:
+            break
+        seq += 1
+    p.barcode = code
+    p.updated_at = now_tashkent()
+    audit(db, employee, "product.update", f"{p.name}: ichki shtrix-kod yaratildi {code}", entity="product", entity_id=p.id)
+    db.commit(); db.refresh(p)
+    return _fmt(p)
+
+
+@router.post("/{product_id}/plu")
+def generate_plu(
+    product_id: int,
+    db:       Session         = Depends(get_db),
+    employee: models.Employee = Depends(get_current_employee),
+):
+    """
+    PLU kodi yo'q tovarga eng kichik bo'sh raqamli PLU (1, 2, 3 …). Kg tovar yorlig'i (tarozi formatidagi
+    shtrix-kod: prefiks + PLU + vazn) shu kod orqali kassada tanib olinadi.
+    """
+    _require_admin(employee, "PLU kod berish")
+    p = db.query(models.Product).filter(
+        models.Product.id == product_id, models.Product.store_id == employee.store_id, models.Product.is_deleted == False,  # noqa: E712
+    ).first()
+    if not p:
+        raise HTTPException(404, "Mahsulot topilmadi")
+    if p.short_code:
+        raise HTTPException(400, f"Bu tovarda PLU kod bor: {p.short_code}")
+    used = set()
+    for (c,) in db.query(models.Product.short_code).filter(
+            models.Product.store_id == employee.store_id, models.Product.short_code.isnot(None)):
+        if c and c.isdigit():
+            used.add(int(c))
+    n = 1
+    while n in used:
+        n += 1
+    if n > 9999:
+        raise HTTPException(400, "Bo'sh PLU kod qolmadi")
+    p.short_code = str(n)
+    p.updated_at = now_tashkent()
+    audit(db, employee, "product.update", f"{p.name}: PLU kod berildi {n}", entity="product", entity_id=p.id)
+    db.commit(); db.refresh(p)
+    return _fmt(p)
+
+
 @router.get("/{product_id}")
 def get_product(
     product_id: int,
@@ -324,7 +405,7 @@ def get_product(
     ).first()
     if not p:
         raise HTTPException(404, "Mahsulot topilmadi")
-    return _fmt(p)
+    return for_viewer(employee, _fmt(p))
 
 
 # ============================================================
@@ -339,6 +420,7 @@ async def update_product(
     employee: models.Employee = Depends(get_current_employee),
 ):
     """✅ Pydantic v2 model_dump() + WebSocket broadcast"""
+    _require_admin(employee, "Tovarni tahrirlash")
     p = db.query(models.Product).filter(
         models.Product.id       == product_id,
         models.Product.store_id == employee.store_id,
@@ -382,11 +464,30 @@ async def update_product(
         if exist:
             raise HTTPException(400, f"'{d['short_code']}' PLU kodi band: {exist.name}")
 
+    # ✅ Qoldiq to'g'ridan-to'g'ri yozilmaydi — inventarizatsiya yozuvi orqali (kim, qachon, qancha)
+    new_qty = d.pop("quantity", None)
+    labels = {"name": "nomi", "price_out": "sotuv narxi", "price_in": "kelish narxi", "barcode": "shtrix-kod",
+              "short_code": "PLU", "unit_type": "birlik", "min_stock_limit": "kam qoldi chegarasi", "category_id": "kategoriya"}
+    before = {k: (getattr(p, k).value if hasattr(getattr(p, k), "value") else getattr(p, k)) for k in labels}
+    after = {k: (v.value if hasattr(v, "value") else v) for k, v in d.items()}
+    parts, changes = diff(before, after, labels)
     for k, v in d.items():
         setattr(p, k, v)
-    from datetime import datetime as _dt
-    p.updated_at = _dt.now(timezone.utc)
+    p.updated_at = now_tashkent()
+    if parts:
+        price = labels["price_out"] in changes or labels["price_in"] in changes
+        audit(db, employee, "product.price" if price else "product.update", f"{before['name']}: " + "; ".join(parts),
+              entity="product", entity_id=p.id, details=changes)
     db.commit(); db.refresh(p)
+    if new_qty is not None and round(float(new_qty), 3) != round(p.quantity, 3):
+        old = p.quantity
+        crud.adjust_stock(
+            db, p.id, round(float(new_qty), 3), models.AdjustmentReason.correction,
+            "Tovarni tahrirlashda o'zgartirildi", employee.id, employee.store_id,
+        )
+        db.refresh(p)
+        audit_commit(db, employee, "stock.adjust", f"{p.name}: qoldiq {fmt_qty(old)} → {fmt_qty(p.quantity)} (tahrirlashda)",
+                     entity="product", entity_id=p.id, details={"oldin": old, "keyin": p.quantity})
 
     # Broadcast
     await ws_manager.broadcast(
@@ -425,9 +526,12 @@ async def delete_product(
         raise HTTPException(404, "Mahsulot topilmadi")
 
     name = p.name
+    qty_left = p.quantity
     ok   = crud.soft_delete_product(db, product_id)
     if not ok:
         raise HTTPException(400, "O'chirib bo'lmadi")
+    audit_commit(db, employee, "product.delete", f"{name}: tovar o'chirildi (qoldiq {fmt_qty(qty_left)})",
+                 entity="product", entity_id=product_id)
 
     await ws_manager.broadcast(
         store_id = employee.store_id,
@@ -451,6 +555,7 @@ async def create_supply_batch(
     ✅ crud.create_supply_batch — supplier debt yangilanadi
     ✅ WebSocket: stock_updated broadcast
     """
+    _require_admin(employee, "Kirim")
     p = db.query(models.Product).filter(
         models.Product.id         == data.product_id,
         models.Product.store_id   == employee.store_id,
@@ -484,6 +589,9 @@ async def create_supply_batch(
 
     # Broadcast: qoldiq yangilandi
     p = crud.get_product(db, data.product_id)   # refresh
+    audit_commit(db, employee, "supply.create",
+                 f"{p.name}: kirim +{fmt_qty(data.quantity_received)} × {fmt_money(data.supply_price)}"
+                 + (" (qarzga)" if not data.is_paid else ""), entity="product", entity_id=p.id)
     await ws_manager.broadcast(
         store_id = employee.store_id,
         event    = "stock_updated",
@@ -534,6 +642,12 @@ async def adjust_stock(
         employee_id  = employee.id,
         store_id     = employee.store_id,
     )
+    rv = reason.value if hasattr(reason, "value") else (reason or "tuzatish")
+    audit_commit(db, employee, "stock.adjust",
+                 f"{p.name}: qoldiq {fmt_qty(adj.old_quantity)} → {fmt_qty(adj.new_quantity)} ({rv}){' — ' + notes if notes else ''}",
+                 entity="product", entity_id=product_id,
+                 details={"oldin": adj.old_quantity, "keyin": adj.new_quantity, "sabab": rv,
+                          "qiymat": fmt_money(adj.difference * (adj.cost_price or 0))})
 
     p = crud.get_product(db, product_id)
     await ws_manager.broadcast(
@@ -567,7 +681,7 @@ def get_low_stock(
 ):
     """Min qoldiq limitdan past mahsulotlar"""
     products = crud.get_low_stock_products(db, employee.store_id)
-    return [_fmt(p) for p in products]
+    return for_viewer(employee, [_fmt(p) for p in products])
 
 
 # ============================================================

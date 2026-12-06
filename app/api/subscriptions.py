@@ -7,11 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from sqlalchemy.orm import Session, joinedload
 from datetime import datetime, timezone
 import os
+import secrets
 import logging
 from typing import List
 
 from app import models
 from app.database import get_db
+from app.timezone_utils import now_tashkent
 from app.dependencies import get_current_employee
 
 logger     = logging.getLogger(__name__)
@@ -91,7 +93,8 @@ async def upload_proof(
         ext = "webp"
     else:
         raise HTTPException(400, "Faqat JPG, PNG yoki WEBP rasm yuklang")
-    fname = f"proof_{employee.store_id}_{int(datetime.now().timestamp())}.{ext}"
+    # ✅ Taxmin qilib bo'lmaydigan nom (avval proof_{do'kon}_{vaqt} edi — boshqalarning chekini topish mumkin edi)
+    fname = f"proof_{secrets.token_urlsafe(24)}.{ext}"
     fpath = os.path.join(UPLOAD_DIR, fname)
     
     with open(fpath, "wb") as f:
@@ -125,7 +128,7 @@ def get_subscription_status(
     if not store:
         raise HTTPException(404, "Do'kon topilmadi")
 
-    now = datetime.now()
+    now = now_tashkent()
     days_left = None
     if store.subscription_expires_at:
         days_left = (store.subscription_expires_at - now).days

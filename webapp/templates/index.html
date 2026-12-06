@@ -1,516 +1,763 @@
 <!DOCTYPE html>
 <html lang="uz">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>NovaPOS — Zamonaviy bulutli kassa tizimi</title>
-    <meta name="description" content="NovaPOS — PWA texnologiyasidagi savdo tizimi. Istalgan qurilmada ishlaydi, o'rnatish shart emas. 30 kun bepul.">
-    
-    <!-- Asosiy Icon -->
-    <link rel="icon" type="image/png" href="/static/img/icon-512.png">
-    <link rel="apple-touch-icon" href="/static/img/icon-512.png">
-    
-    <!-- Google Fonts -->
-    <link rel="stylesheet" href="/static/vendor/fonts/fonts.css">
-    
-    <!-- FontAwesome -->
-    <link rel="stylesheet" href="/static/vendor/fontawesome/css/all.min.css">
-    
-    <style>
-        /* ── VARIABLES ── */
-        :root {
-            --primary: #4f46e5;
-            --primary-dark: #4338ca;
-            --secondary: #2563eb;
-            --bg: #f8fafc;
-            --text-dark: #0f172a;
-            --text-muted: #64748b;
-            --surface: #ffffff;
-            --border: rgba(226, 232, 240, 0.6);
-            --shadow-sm: 0 1px 3px rgba(0,0,0,0.1);
-            --shadow-md: 0 4px 6px -1px rgba(0,0,0,0.1);
-            --shadow-lg: 0 10px 25px -5px rgba(0,0,0,0.1);
-            --shadow-xl: 0 20px 50px -12px rgba(0,0,0,0.15);
-        }
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>NovaPOS — do'kon uchun kassa, ombor va nasiya daftari</title>
+  <meta name="description" content="NovaPOS — telefon, planshet va kompyuterda ishlaydigan kassa tizimi: sotuv, ombor, nasiya daftari, smena hisoboti. Internetsiz ham sotadi. 30 kun bepul.">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1525" media="(prefers-color-scheme: dark)">
+  <link rel="icon" type="image/png" href="/static/img/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/img/icon-192.png">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="/static/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="/static/vendor/fontawesome/css/all.min.css">
 
-        /* ── RESET ── */
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        html { scroll-behavior: smooth; }
-        body { 
-            font-family: 'Plus Jakarta Sans', sans-serif; 
-            background-color: var(--bg); 
-            color: var(--text-dark);
-            line-height: 1.5;
-            overflow-x: hidden;
-        }
-        a { text-decoration: none; transition: 0.3s; }
-        ul { list-style: none; }
-        img { max-width: 100%; height: auto; }
+  <script>
+    // Kirgan foydalanuvchi — to'g'ri kassaga
+    try { if (localStorage.getItem('access_token')) location.replace('/app/pos'); } catch (e) {}
+    // Mavzu va til — sahifa chizilishidan oldin (miltillamasin). Mavzu kaliti ilova bilan umumiy.
+    (function () {
+      var t = null, l = null;
+      try { t = localStorage.getItem('pos_theme'); l = localStorage.getItem('novapos_lang'); } catch (e) {}
+      if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      if (l !== 'uz' && l !== 'ru') l = /^ru\b/i.test(navigator.language || '') ? 'ru' : 'uz';
+      document.documentElement.setAttribute('data-theme', t);
+      document.documentElement.setAttribute('lang', l);
+    })();
+  </script>
 
-        /* ── UTILITIES ── */
-        .container { max-width: 1280px; margin: 0 auto; padding: 0 1.5rem; }
-        .d-flex { display: flex; }
-        .items-center { align-items: center; }
-        .justify-between { justify-content: space-between; }
-        .text-center { text-align: center; }
-        .hidden { display: none !important; }
-        
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 700;
-            padding: 0.75rem 1.5rem;
-            border-radius: 0.75rem;
-            cursor: pointer;
-            border: none;
-            transition: 0.3s;
-        }
-        .btn-primary { 
-            background: var(--primary); 
-            color: white; 
-            box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.3);
-        }
-        .btn-primary:hover { background: var(--primary-dark); transform: translateY(-2px); }
-        .btn-dark { background: var(--text-dark); color: white; }
-        .btn-dark:hover { background: var(--primary); }
-        .btn-ghost { color: var(--text-dark); background: transparent; }
-        .btn-ghost:hover { color: var(--primary); }
+  <style>
+    /* ═══ Tokenlar ═══ */
+    :root {
+      --ink:      #14213d;   /* asosiy matn — siyoh-ko'k */
+      --ink-2:    #4a5874;
+      --ink-3:    #7b879c;
+      --paper:    #ffffff;
+      --wash:     #f2f5fa;   /* bo'lim foni */
+      --line:     #dde3ec;
+      --blue:     #2563eb;   /* ilova bilan bir xil */
+      --blue-ink: #1d4fd8;
+      --blue-soft:#e8effd;
+      --amber:    #b45309;   /* faqat nasiya (qarz) uchun */
+      --amber-soft:#fdf3e3;
+      --green:    #15803d;
+      --receipt:  #fffefb;
+      --receipt-ink: #1f2430;
+      --shadow:   0 1px 2px rgba(20,33,61,.06), 0 12px 32px -12px rgba(20,33,61,.22);
+      --r-sm: 8px; --r-md: 14px;
+      --wrap: 1160px;
+      --pad: clamp(16px, 4vw, 32px);
+      color-scheme: light;
+    }
+    [data-theme="dark"] {
+      --ink:      #e7ecf5;
+      --ink-2:    #a9b4c8;
+      --ink-3:    #7d89a0;
+      --paper:    #0d1525;
+      --wash:     #121c30;
+      --line:     #233150;
+      --blue:     #5b8def;
+      --blue-ink: #86aaf5;
+      --blue-soft:#17264a;
+      --amber:    #f0b25a;
+      --amber-soft:#2a2113;
+      --green:    #4ade80;
+      --receipt:  #f4f1ea;
+      --receipt-ink: #1f2430;
+      --shadow:   0 1px 2px rgba(0,0,0,.4), 0 18px 40px -16px rgba(0,0,0,.7);
+      color-scheme: dark;
+    }
 
-        /* ── BACKGROUND BLOBS ── */
-        .fixed-bg { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; }
-        .blob { position: absolute; filter: blur(80px); opacity: 0.2; border-radius: 50%; }
-        .blob-1 { width: 600px; height: 600px; background: #818cf8; top: -10%; left: -5%; }
-        .blob-2 { width: 500px; height: 500px; background: #93c5fd; top: 50%; right: -5%; }
+    /* ═══ Asos ═══ */
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 80px; }
+    body {
+      margin: 0; background: var(--paper); color: var(--ink);
+      font: 400 17px/1.6 'Plus Jakarta Sans', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased; overflow-x: hidden;
+    }
+    h1, h2, h3 { margin: 0; line-height: 1.15; letter-spacing: -0.02em; font-weight: 800; }
+    p { margin: 0; }
+    a { color: inherit; }
+    ul, ol { margin: 0; padding: 0; list-style: none; }
+    img { display: block; max-width: 100%; }
+    :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
+    .wrap { width: 100%; max-width: var(--wrap); margin: 0 auto; padding: 0 var(--pad); }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .skip { position: absolute; left: 12px; top: -60px; z-index: 200; background: var(--blue); color: #fff; padding: 10px 16px; border-radius: var(--r-sm); font-weight: 700; text-decoration: none; }
+    .skip:focus { top: 12px; }
 
-        /* ── NAVBAR ── */
-        nav {
-            position: fixed; width: 100%; top: 0; z-index: 100;
-            background: rgba(255, 255, 255, 0.8);
-            backdrop-filter: blur(12px);
-            border-bottom: 1px solid var(--border);
-            height: 80px;
-            display: flex; align-items: center;
-        }
-        .nav-content { display: flex; align-items: center; justify-content: space-between; width: 100%; }
-        .logo { display: flex; align-items: center; gap: 0.75rem; cursor: pointer; }
-        .logo img { width: 40px; height: 40px; border-radius: 12px; shadow: var(--shadow-md); }
-        .logo span { font-size: 1.5rem; font-weight: 900; letter-spacing: -0.5px; }
-        .logo span span { color: var(--primary); }
-        
-        .nav-links { display: flex; gap: 2rem; }
-        .nav-links a { font-size: 0.875rem; font-weight: 700; color: var(--text-muted); }
-        .nav-links a:hover { color: var(--primary); }
-        
-        .nav-actions { display: flex; align-items: center; gap: 1rem; }
-        .menu-toggle { display: none; background: none; border: none; font-size: 1.5rem; color: var(--text-dark); }
+    /* ═══ Tugmalar ═══ */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+      min-height: 48px; padding: 0 22px; border-radius: 12px; border: 1px solid transparent;
+      font: 700 16px/1 inherit; text-decoration: none; cursor: pointer; white-space: nowrap;
+      transition: background-color .15s, border-color .15s, color .15s;
+    }
+    .btn--primary { background: var(--blue); color: #fff; }
+    .btn--primary:hover { background: var(--blue-ink); }
+    [data-theme="dark"] .btn--primary { color: #0d1525; }
+    .btn--line { border-color: var(--line); color: var(--ink); background: var(--paper); }
+    .btn--line:hover { border-color: var(--blue); color: var(--blue); }
+    .btn--lg { min-height: 56px; padding: 0 28px; font-size: 17px; }
 
-        /* ── HERO SECTION ── */
-        .hero { padding: 10rem 0 5rem; position: relative; }
-        .hero-flex { display: flex; align-items: center; gap: 4rem; }
-        .hero-content { flex: 1; text-align: left; }
-        .badge-sinov {
-            display: inline-flex; align-items: center; gap: 0.5rem;
-            padding: 0.4rem 0.8rem; border-radius: 99px;
-            background: #eef2ff; border: 1px solid #e0e7ff;
-            color: var(--primary); font-size: 0.75rem; font-weight: 700;
-            text-transform: uppercase; margin-bottom: 1.5rem;
-        }
-        .hero-title { font-size: 4rem; font-weight: 900; line-height: 1.1; margin-bottom: 1.5rem; }
-        .text-gradient {
-            background: linear-gradient(135deg, #4f46e5 0%, #2563eb 100%);
-            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-        }
-        .hero-p { font-size: 1.125rem; color: var(--text-muted); margin-bottom: 2rem; max-width: 500px; }
-        
-        /* ── ABSTRACT UI ── */
-        .hero-visual { flex: 1; position: relative; height: 500px; display: flex; align-items: center; justify-content: center; }
-        .glass-card {
-            background: rgba(255, 255, 255, 0.7);
-            backdrop-filter: blur(12px);
-            border: 1px solid rgba(255, 255, 255, 0.5);
-            border-radius: 1.5rem; padding: 1.5rem;
-            box-shadow: var(--shadow-xl);
-        }
-        .card-savdo { position: absolute; z-index: 20; width: 320px; }
-        .chart-mock { display: flex; align-items: flex-end; gap: 8px; height: 100px; margin-top: 1rem; }
-        .bar { flex: 1; background: var(--primary); border-radius: 4px 4px 0 0; opacity: 0.3; }
-        .bar-active { opacity: 1; }
+    /* ═══ Navigatsiya ═══ */
+    .nav {
+      position: sticky; top: 0; z-index: 100; background: color-mix(in srgb, var(--paper) 88%, transparent);
+      backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px);
+      border-bottom: 1px solid var(--line);
+    }
+    .nav__in { display: flex; align-items: center; gap: 24px; height: 68px; }
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 20px; letter-spacing: -0.02em; }
+    .brand img { width: 34px; height: 34px; border-radius: 9px; }
+    .nav__links { display: flex; gap: 4px; margin-left: 8px; }
+    .nav__links a { white-space: nowrap; padding: 8px 12px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 15px; color: var(--ink-2); }
+    .nav__links a:hover { color: var(--ink); background: var(--wash); }
+    .nav__tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+    .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+    .seg button {
+      min-width: 40px; height: 34px; border: 0; border-radius: 7px; background: none; color: var(--ink-2);
+      font: 700 13px/1 inherit; cursor: pointer;
+    }
+    .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+    .icon-btn {
+      width: 42px; height: 42px; display: inline-flex; align-items: center; justify-content: center;
+      border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--ink); cursor: pointer; font-size: 16px;
+    }
+    .icon-btn:hover { border-color: var(--blue); color: var(--blue); }
+    .nav__login { font-weight: 700; text-decoration: none; padding: 10px 12px; color: var(--ink); }
+    .nav__login:hover { color: var(--blue); }
+    .nav__menu { display: none; }
+    .sheet { display: none; }
 
-        .card-status { 
-            position: absolute; right: 0; top: 15%; z-index: 30; 
-            background: white; padding: 1rem; border-radius: 1rem; 
-            box-shadow: var(--shadow-lg); width: 220px;
-        }
-        .card-kassir { position: absolute; left: 5%; bottom: 10%; z-index: 10; width: 200px; }
+    /* ═══ Hero ═══ */
+    .hero { padding: clamp(40px, 7vw, 88px) 0 clamp(48px, 7vw, 96px); }
+    .hero__in { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: clamp(32px, 6vw, 80px); align-items: center; }
+    .hero h1 { font-size: clamp(34px, 5vw, 58px); line-height: 1.06; letter-spacing: -0.035em; max-width: 17ch; text-wrap: balance; }
+    .hero__lead { margin-top: 22px; font-size: clamp(17px, 1.6vw, 20px); color: var(--ink-2); max-width: 34em; }
+    .hero__cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+    .facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 32px; color: var(--ink-2); font-size: 15px; font-weight: 600; }
+    .facts li { display: flex; align-items: center; gap: 8px; }
+    .facts i { color: var(--blue); }
 
-        /* ── HAMKORLAR ── */
-        .partners { padding: 3rem 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: white; }
-        .partners-p { font-size: 0.75rem; font-weight: 800; color: #94a3b8; text-transform: uppercase; margin-bottom: 2rem; }
-        .partners-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 3rem; opacity: 0.5; filter: grayscale(1); transition: 0.5s; }
-        .partners-list:hover { opacity: 1; filter: grayscale(0); }
-        .partner-item { display: flex; align-items: center; gap: 0.5rem; font-size: 1.25rem; font-weight: 700; }
+    /* Chek — sahifaning yagona "baland ovozli" elementi */
+    .stage { position: relative; display: flex; flex-direction: column; align-items: center; }
+    .printer {
+      position: relative; width: min(340px, 100%); padding-top: 18px;
+    }
+    .printer__slot {
+      position: absolute; top: 0; left: -14px; right: -14px; height: 26px; border-radius: 10px;
+      background: linear-gradient(var(--ink), color-mix(in srgb, var(--ink) 80%, var(--paper)));
+      box-shadow: var(--shadow); z-index: 2;
+    }
+    .printer__slot::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 7px; height: 3px; border-radius: 2px; background: rgba(0,0,0,.45); }
+    .receipt-clip { overflow: hidden; position: relative; z-index: 1; margin: 0 8px; }
+    .receipt {
+      background: var(--receipt); color: var(--receipt-ink); padding: 26px 22px 30px;
+      font: 500 13px/1.55 'JetBrains Mono', ui-monospace, monospace; box-shadow: var(--shadow);
+      /* tishli pastki chet */
+      --tooth: 8px;
+      -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth)) no-repeat,
+                    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--tooth) * 2) var(--tooth) repeat-x;
+              mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth)) no-repeat,
+                    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--tooth) * 2) var(--tooth) repeat-x;
+      animation: print 2.2s cubic-bezier(.3,.7,.3,1) .3s both;
+    }
+    @keyframes print { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+    .receipt__c { text-align: center; }
+    .receipt__store { font-weight: 800; font-size: 15px; letter-spacing: .04em; }
+    .receipt__muted { color: #6b7280; }
+    .receipt__hr { border: 0; border-top: 1px dashed #b9bcc4; margin: 12px 0; }
+    .rl { display: flex; justify-content: space-between; gap: 12px; }
+    .rl span:last-child { white-space: nowrap; }
+    .ri small { display: block; color: #6b7280; }
+    .rl--total { font-weight: 800; font-size: 16px; }
+    .receipt__tag {
+      display: inline-block; margin-top: 4px; padding: 2px 8px; border: 1.5px solid #b45309; border-radius: 4px;
+      color: #b45309; font-weight: 800; transform: rotate(-3deg);
+    }
+    /* Chekni yopmaydi: chek tagida, o'ngga surilgan */
+    .stage__note {
+      position: relative; z-index: 3; max-width: 240px; margin-top: -14px; align-self: center; transform: translateX(min(90px, 18vw));
+      background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px;
+      box-shadow: var(--shadow); font-size: 13px; line-height: 1.4; color: var(--ink-2);
+    }
+    .stage__note b { display: block; color: var(--ink); font-size: 14px; margin-bottom: 2px; }
+    .stage__note i { color: var(--green); margin-right: 4px; }
 
-        /* ── FEATURES ── */
-        .features { padding: 6rem 0; background: white; }
-        .section-head { margin-bottom: 4rem; }
-        .section-head h2 { font-size: 3rem; font-weight: 900; margin-bottom: 1rem; }
-        .section-head p { color: var(--text-muted); font-size: 1.125rem; }
-        
-        .features-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; }
-        .feature-card {
-            padding: 2.5rem; border-radius: 2rem; background: #f8fafc;
-            border: 1px solid #f1f5f9; transition: 0.3s;
-        }
-        .feature-card:hover { transform: translateY(-10px); box-shadow: var(--shadow-xl); background: white; }
-        .icon-box {
-            width: 60px; height: 60px; border-radius: 1.25rem; background: white;
-            display: flex; align-items: center; justify-content: center;
-            font-size: 1.5rem; margin-bottom: 1.5rem; box-shadow: var(--shadow-md); color: var(--primary);
-        }
-        .feature-card h3 { font-size: 1.25rem; font-weight: 900; margin-bottom: 1rem; }
-        .feature-card p { font-size: 0.875rem; color: var(--text-muted); }
+    /* ═══ Bo'limlar ═══ */
+    .sec { padding: clamp(64px, 9vw, 112px) 0; }
+    .sec--wash { background: var(--wash); border-block: 1px solid var(--line); }
+    .sec__head { max-width: 40em; margin-bottom: clamp(32px, 5vw, 56px); }
+    .sec__head h2 { font-size: clamp(28px, 3.6vw, 42px); }
+    .sec__head p { margin-top: 14px; color: var(--ink-2); font-size: 18px; }
 
-        /* ── PWA SECTION ── */
-        .pwa-sec { padding: 6rem 0; background: #0f172a; color: white; position: relative; overflow: hidden; }
-        .pwa-flex { display: flex; align-items: center; gap: 4rem; }
-        .pwa-content { flex: 1; }
-        .pwa-badge {
-            display: inline-flex; gap: 10px; padding: 0.75rem;
-            background: rgba(255,255,255,0.1); border-radius: 1rem; margin-bottom: 1.5rem;
-        }
-        .pwa-content h2 { font-size: 3rem; font-weight: 900; margin-bottom: 1.5rem; }
-        .pwa-list { margin-bottom: 2rem; }
-        .pwa-list li { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; color: #cbd5e1; }
-        .check-circle { width: 24px; height: 24px; border-radius: 50%; background: rgba(34, 197, 94, 0.2); color: #4ade80; display: flex; align-items: center; justify-content: center; font-size: 10px; }
+    /* Imkoniyatlar — ish bo'yicha guruhlar (kartochkalar emas) */
+    .jobs { display: grid; gap: clamp(40px, 5vw, 64px); }
+    .job { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 32px; padding-top: 28px; border-top: 1px solid var(--line); }
+    .job__title h3 { font-size: 22px; }
+    .job__title p { margin-top: 8px; color: var(--ink-3); font-size: 15px; }
+    .job__list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 40px; }
+    .feat { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; }
+    .feat__ico {
+      width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+      background: var(--blue-soft); color: var(--blue); font-size: 17px;
+    }
+    .feat--debt .feat__ico { background: var(--amber-soft); color: var(--amber); }
+    .feat h4 { margin: 0 0 4px; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+    .feat p { color: var(--ink-2); font-size: 15px; line-height: 1.55; }
 
-        /* ── PHONE MOCKUP ── */
-        .phone-mockup {
-            width: 280px; height: 580px; background: #1e293b;
-            border-radius: 3rem; border: 8px solid #334155;
-            padding: 0.5rem; position: relative; box-shadow: var(--shadow-xl);
-        }
-        .phone-inner { 
-            width: 100%; height: 100%; background: #f1f5f9; border-radius: 2.2rem; 
-            overflow: hidden; display: flex; flex-direction: column; position: relative;
-        }
-        .phone-header { background: var(--primary); height: 120px; padding: 2rem 1.5rem 1rem; color: white; }
-        .phone-content { padding: 1rem; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-        .mock-item { height: 80px; background: white; border-radius: 0.75rem; border: 1px solid #e2e8f0; }
+    /* Nasiya daftari — sahifa sifatida */
+    .ledger { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(32px, 6vw, 72px); align-items: center; }
+    .ledger__text h2 { font-size: clamp(28px, 3.6vw, 42px); }
+    .ledger__text p { margin-top: 16px; color: var(--ink-2); font-size: 18px; max-width: 30em; }
+    .ledger__text ul { margin-top: 22px; display: grid; gap: 10px; }
+    .ledger__text li { display: flex; gap: 10px; align-items: baseline; color: var(--ink-2); }
+    .ledger__text li i { color: var(--amber); }
+    .page {
+      position: relative; background: var(--paper); border: 1px solid var(--line); border-radius: 4px 14px 14px 4px;
+      box-shadow: var(--shadow); padding: 22px 24px 22px 44px;
+      background-image: repeating-linear-gradient(transparent 0 35px, var(--line) 35px 36px);
+      background-position: 0 58px;
+    }
+    .page::before { content: ""; position: absolute; left: 28px; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, #ef4444 45%, transparent); }
+    .page__no { position: absolute; right: 20px; top: 16px; font-weight: 800; font-size: 28px; color: var(--amber); letter-spacing: -0.02em; }
+    .page__name { font-weight: 800; font-size: 20px; line-height: 36px; }
+    .page__phone { color: var(--ink-3); font-size: 14px; line-height: 36px; }
+    .page__row { display: flex; justify-content: space-between; line-height: 36px; font-size: 15px; font-variant-numeric: tabular-nums; }
+    .page__row span:first-child { color: var(--ink-2); }
+    .page__row--pay span:last-child { color: var(--green); font-weight: 700; }
+    .page__row--sum { font-weight: 800; font-size: 17px; }
+    .page__row--sum span:last-child { color: var(--amber); }
+    .search {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 14px; padding: 10px 14px;
+      border: 1.5px solid var(--blue); border-radius: 10px; background: var(--paper); font-weight: 700; max-width: 260px;
+    }
+    .search i { color: var(--ink-3); }
+    .search__caret { width: 2px; height: 18px; background: var(--blue); animation: blink 1s steps(1) infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
 
-        /* ── CTA SECTION ── */
-        .cta { padding: 5rem 0; background: var(--primary); text-align: center; color: white; position: relative; }
-        .cta h2 { font-size: 3.5rem; font-weight: 900; margin-bottom: 1.5rem; }
-        .cta p { font-size: 1.25rem; opacity: 0.9; margin-bottom: 2.5rem; max-width: 600px; margin-left: auto; margin-right: auto; }
+    /* Qadamlar — haqiqiy ketma-ketlik */
+    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; counter-reset: step; }
+    .step { position: relative; padding-top: 64px; }
+    .step::before {
+      counter-increment: step; content: counter(step);
+      position: absolute; top: 0; left: 0; width: 44px; height: 44px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px;
+      border: 2px solid var(--blue); color: var(--blue);
+    }
+    .step:not(:last-child)::after { content: ""; position: absolute; top: 22px; left: 60px; right: -16px; height: 2px; background: var(--line); }
+    .step h3 { font-size: 20px; }
+    .step p { margin-top: 8px; color: var(--ink-2); font-size: 16px; }
 
-        /* ── FOOTER ── */
-        footer { padding: 5rem 0 2rem; background: #f8fafc; border-top: 1px solid #e2e8f0; }
-        .footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 4rem; margin-bottom: 3rem; }
-        .footer-brand h2 { font-size: 1.5rem; font-weight: 900; margin-bottom: 1rem; }
-        .footer-links h4 { font-weight: 700; margin-bottom: 1.5rem; }
-        .footer-links li { margin-bottom: 0.75rem; }
-        .footer-links a { color: var(--text-muted); font-size: 0.875rem; }
-        .footer-links a:hover { color: var(--primary); }
-        .footer-bottom { border-top: 1px solid #e2e8f0; padding-top: 2rem; display: flex; justify-content: space-between; align-items: center; color: var(--text-muted); font-weight: 700; font-size: 0.875rem; }
+    /* Qurilmalar */
+    .gear { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+    .gear li { background: var(--paper); padding: 24px; }
+    .gear i { font-size: 22px; color: var(--blue); }
+    .gear h3 { margin-top: 14px; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+    .gear p { margin-top: 6px; color: var(--ink-2); font-size: 15px; }
 
-        /* ── ANIMATIONS ── */
-        @keyframes float {
-            0%, 100% { transform: translateY(0); }
-            50% { transform: translateY(-20px); }
-        }
-        .animate-float { animation: float 6s ease-in-out infinite; }
-        
-        /* ── RESPONSIVE ── */
-        @media (max-width: 1024px) {
-            .hero-title, .pwa-content h2, .cta h2 { font-size: 2.5rem; }
-            .features-grid { grid-template-columns: repeat(2, 1fr); }
-        }
+    /* Narxlar (bazadagi tariflardan) */
+    .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; }
+    .plan { border: 1px solid var(--line); border-radius: var(--r-md); padding: 28px; background: var(--paper); display: flex; flex-direction: column; gap: 6px; }
+    .plan--trial { border-color: var(--blue); background: var(--blue-soft); }
+    .plan h3 { font-size: 18px; font-weight: 700; }
+    .plan__price { font-size: 32px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; margin-top: 6px; }
+    .plan__price small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.4; font-weight: 600; color: var(--ink-3); letter-spacing: 0; }
+    .plan p { color: var(--ink-2); font-size: 15px; }
+    .plan .btn { margin-top: auto; align-self: flex-start; }
+    .plan__space { flex: 1; min-height: 12px; }
 
-        @media (max-width: 768px) {
-            nav { height: 70px; }
-            .nav-links, .nav-actions { display: none; }
-            .menu-toggle { display: block; }
-            
-            .hero-flex, .pwa-flex { flex-direction: column; text-align: center; }
-            .hero-content, .pwa-content { order: 2; }
-            .hero-visual, .phone-mockup { order: 1; }
-            
-            .features-grid { grid-template-columns: 1fr; }
-            .footer-grid { grid-template-columns: 1fr; gap: 2rem; }
-            .hero-title { font-size: 2.25rem; }
-            
-            html { overflow-x: hidden; }
-            .hero-visual { height: 400px; width: 100%; }
-            .card-kassir { width: 170px; left: 2%; }
-            .menu-toggle { min-width: 44px; min-height: 44px; }
-            #mobile-menu.show { display: flex; flex-direction: column; position: absolute; top: 70px; left: 0; width: 100%; background: white; padding: 2rem; gap: 1.5rem; box-shadow: var(--shadow-lg); }
-        }
-    </style>
+    /* Savollar */
+    .faq { max-width: 820px; border-top: 1px solid var(--line); }
+    .faq details { border-bottom: 1px solid var(--line); }
+    .faq summary {
+      list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px;
+      padding: 22px 4px; font-weight: 700; font-size: 18px;
+    }
+    .faq summary::-webkit-details-marker { display: none; }
+    .faq summary i { color: var(--ink-3); transition: transform .2s; flex-shrink: 0; }
+    .faq details[open] summary i { transform: rotate(45deg); color: var(--blue); }
+    .faq details p { padding: 0 4px 24px; color: var(--ink-2); max-width: 44em; }
 
-    <script>
-        // Token tekshiruvi
-        const token = localStorage.getItem('access_token');
-        if (token) { window.location.replace('/pos'); }
-        
-        function toggleMenu() {
-            const menu = document.getElementById('mobile-menu');
-            menu.classList.toggle('hidden');
-            menu.classList.toggle('show');
-        }
-    </script>
+    /* Yakuniy chaqiriq */
+    .final { padding: clamp(56px, 8vw, 96px) 0; background: var(--ink); color: var(--paper); }
+    .final__in { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 28px; }
+    .final h2 { font-size: clamp(28px, 3.6vw, 42px); max-width: 18ch; }
+    .final p { margin-top: 12px; opacity: .75; font-size: 18px; }
+    .final .btn--primary { background: var(--paper); color: var(--ink); }
+    .final .btn--primary:hover { background: var(--blue-soft); }
+
+    /* Footer */
+    .foot { padding: 40px 0 calc(40px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--ink-3); font-size: 15px; }
+    .foot__in { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; }
+    .foot nav { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+    .foot a { text-decoration: none; color: var(--ink-2); font-weight: 600; }
+    .foot a:hover { color: var(--blue); }
+
+    /* ═══ Moslashuv ═══ */
+    @media (max-width: 1180px) {
+      .nav__links { display: none; }
+    }
+    @media (max-width: 1024px) {
+      .job { grid-template-columns: 1fr; gap: 20px; }
+      .gear { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 860px) {
+      .hero__in, .ledger { grid-template-columns: 1fr; }
+      .hero h1 { max-width: 16ch; }
+      .steps { grid-template-columns: 1fr; gap: 28px; }
+      .step { padding: 0 0 0 64px; min-height: 44px; }
+      .step:not(:last-child)::after { top: 52px; bottom: -22px; left: 21px; right: auto; width: 2px; height: auto; }
+    }
+    @media (max-width: 640px) {
+      body { font-size: 16px; }
+      .nav__in { height: 60px; gap: 10px; }
+      .nav__tools .seg, .nav__tools .icon-btn, .nav__login, .nav__tools .btn { display: none; }
+      .nav__tools .nav__menu { display: inline-flex; }   /* .nav__tools .icon-btn yashirishidan ustun */
+      .sheet[data-open="true"] {
+        display: flex; flex-direction: column; gap: 6px; position: absolute; top: 60px; left: 0; right: 0;
+        background: var(--paper); border-bottom: 1px solid var(--line); padding: 12px var(--pad) 20px; box-shadow: var(--shadow);
+      }
+      .sheet a:not(.btn) { padding: 12px 4px; text-decoration: none; font-weight: 700; border-bottom: 1px solid var(--line); }
+      .sheet__row { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 0; }
+      .sheet .btn { width: 100%; margin-top: 6px; }
+      .hero__cta .btn { flex: 1 1 100%; }
+      .job__list { grid-template-columns: 1fr; gap: 22px; }
+      .gear { grid-template-columns: 1fr; }
+      .printer { width: min(310px, 100%); }
+      .stage__note { transform: none; max-width: 310px; width: 100%; margin-top: 12px; }
+      .final__in .btn { width: 100%; }
+      .page { padding-left: 38px; }
+      .page::before { left: 22px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .receipt, .search__caret { animation: none; }
+    }
+  </style>
 </head>
 <body>
+  <a class="skip" href="#main" data-i18n="skip">Asosiy qismga o'tish</a>
 
-    <div class="fixed-bg">
-        <div class="blob blob-1"></div>
-        <div class="blob blob-2"></div>
+  <!-- ═══ Navigatsiya ═══ -->
+  <header class="nav">
+    <div class="wrap nav__in">
+      <a class="brand" href="#top" aria-label="NovaPOS"><img src="/static/img/icon-192.png" alt="" width="34" height="34">NovaPOS</a>
+      <nav class="nav__links" aria-label="Sahifa bo'limlari" data-i18n-attr="aria-label:navLabel">
+        <a href="#features" data-i18n="navFeatures">Imkoniyatlar</a>
+        <a href="#nasiya" data-i18n="navLedger">Nasiya daftari</a>
+        <a href="#gear" data-i18n="navGear">Uskunalar</a>
+        <a href="#pricing" data-i18n="navPricing" data-pricing>Narxlar</a>
+        <a href="#faq" data-i18n="navFaq">Savollar</a>
+      </nav>
+      <div class="nav__tools">
+        <div class="seg" role="group" aria-label="Til" data-i18n-attr="aria-label:langLabel">
+          <button type="button" data-lang="uz" aria-pressed="true">UZ</button>
+          <button type="button" data-lang="ru" aria-pressed="false">RU</button>
+        </div>
+        <button type="button" class="icon-btn" data-theme-toggle aria-label="Tungi rejim" data-i18n-attr="aria-label:themeDark"><i class="fa-solid fa-moon" aria-hidden="true"></i></button>
+        <a class="nav__login" href="/app/login" data-i18n="login">Kirish</a>
+        <a class="btn btn--primary" href="/app/register" data-i18n="start">Bepul boshlash</a>
+        <button type="button" class="icon-btn nav__menu" aria-expanded="false" aria-controls="sheet" aria-label="Menyu" data-i18n-attr="aria-label:menu"><i class="fa-solid fa-bars" aria-hidden="true"></i></button>
+      </div>
     </div>
+    <div class="sheet" id="sheet" data-open="false">
+      <a href="#features" data-i18n="navFeatures">Imkoniyatlar</a>
+      <a href="#nasiya" data-i18n="navLedger">Nasiya daftari</a>
+      <a href="#gear" data-i18n="navGear">Uskunalar</a>
+      <a href="#pricing" data-i18n="navPricing" data-pricing>Narxlar</a>
+      <a href="#faq" data-i18n="navFaq">Savollar</a>
+      <div class="sheet__row">
+        <div class="seg" role="group" aria-label="Til" data-i18n-attr="aria-label:langLabel">
+          <button type="button" data-lang="uz" aria-pressed="true">UZ</button>
+          <button type="button" data-lang="ru" aria-pressed="false">RU</button>
+        </div>
+        <button type="button" class="icon-btn" data-theme-toggle aria-label="Tungi rejim" data-i18n-attr="aria-label:themeDark"><i class="fa-solid fa-moon" aria-hidden="true"></i></button>
+      </div>
+      <a class="btn btn--line" href="/app/login" data-i18n="login">Kirish</a>
+      <a class="btn btn--primary" href="/app/register" data-i18n="start">Bepul boshlash</a>
+    </div>
+  </header>
 
-    <!-- Navbar -->
-    <nav>
-        <div class="container nav-content">
-            <div class="logo" onclick="window.scrollTo(0,0)">
-                <img src="/static/img/icon-512.png" alt="Logo">
-                <span>Nova<span>POS</span></span>
-            </div>
-
-            <div class="nav-links">
-                <a href="#features">Imkoniyatlar</a>
-                <a href="#pwa">Qurilmalar</a>
-                <a href="#faq">Savollar</a>
-            </div>
-
-            <div class="nav-actions">
-                <a href="/app/login" class="btn btn-ghost">Kirish</a>
-                <a href="/app/register" class="btn btn-dark">Bepul Boshlash</a>
-            </div>
-
-            <button onclick="toggleMenu()" class="menu-toggle">
-                <i class="fa-solid fa-bars"></i>
-            </button>
+  <main id="main">
+    <!-- ═══ Hero ═══ -->
+    <section class="hero" id="top">
+      <div class="wrap hero__in">
+        <div>
+          <h1 data-i18n="heroTitle">Do'koningiz kassasi — telefonda, planshetda, kompyuterda</h1>
+          <p class="hero__lead" data-i18n="heroLead">Sotuv, ombor, nasiya daftari va kunlik kassa hisoboti bitta joyda. Internet uzilsa ham kassa sotishda davom etadi.</p>
+          <div class="hero__cta">
+            <a class="btn btn--primary btn--lg" href="/app/register" data-i18n="heroCta">30 kun bepul sinab ko'rish</a>
+            <a class="btn btn--line btn--lg" href="#features" data-i18n="heroMore">Nimalar qila oladi</a>
+          </div>
+          <ul class="facts">
+            <li><i class="fa-solid fa-credit-card" aria-hidden="true"></i><span data-i18n="fact1">Karta so'ralmaydi</span></li>
+            <li><i class="fa-solid fa-wifi" aria-hidden="true"></i><span data-i18n="fact2">Internetsiz ham sotadi</span></li>
+            <li><i class="fa-solid fa-download" aria-hidden="true"></i><span data-i18n="fact3">O'rnatish shart emas</span></li>
+          </ul>
         </div>
 
-        <!-- Mobil Menu -->
-        <div id="mobile-menu" class="hidden">
-            <a href="#features" onclick="toggleMenu()">Imkoniyatlar</a>
-            <a href="#pwa" onclick="toggleMenu()">Ilova haqida</a>
-            <a href="/app/login">Kirish</a>
-            <a href="/app/register" class="btn btn-primary">Bepul Boshlash</a>
-        </div>
-    </nav>
-
-    <!-- Hero Section -->
-    <section class="hero">
-        <div class="container hero-flex">
-            <div class="hero-content">
-                <div class="badge-sinov">
-                    <span style="width:8px; height:8px; background:var(--primary); border-radius:50%; display:inline-block;"></span>
-                    30 Kun Bepul Sinov
+        <div class="stage" aria-hidden="true">
+          <div class="printer">
+            <div class="printer__slot"></div>
+            <div class="receipt-clip">
+              <div class="receipt">
+                <div class="receipt__c">
+                  <div class="receipt__store">"BARAKA" MINIMARKET</div>
+                  <div class="receipt__muted">22.11.2026 18:42</div>
+                  <div><span data-i18n="rcNo">Chek</span> #1284</div>
                 </div>
-                <h1 class="hero-title">Biznesingiz uchun <span class="text-gradient">Yengil</span> va Aqlli yechim.</h1>
-                <p class="hero-p">NovaPOS — bu PWA texnologiyasi asosida qurilgan tizim. Hech narsa yuklab olish shart emas. Shunchaki kiring va ishlang.</p>
-                
-                <div class="d-flex gap-3" style="flex-wrap: wrap;">
-                    <a href="/app/register" class="btn btn-primary" style="padding: 1.25rem 2.5rem; font-size: 1.1rem;">Hozir Boshlash</a>
-                    <a href="#pwa" class="btn" style="background:white; border:1px solid var(--border); padding: 1.25rem 2rem;">
-                        <i class="fa-solid fa-mobile-screen" style="color:var(--primary); margin-right: 10px;"></i> Qanday o'rnatiladi?
-                    </a>
-                </div>
+                <hr class="receipt__hr">
+                <div class="rl ri"><span data-i18n="rcBread">Non</span><span>2 × 4 000</span></div>
+                <div class="rl"><span></span><span>8 000</span></div>
+                <div class="rl ri"><span><span data-i18n="rcApple">Olma</span><small data-i18n="rcScale">tarozi: 1,25 kg × 16 000</small></span><span>20 000</span></div>
+                <div class="rl ri"><span><span data-i18n="rcMilk">Sut 1 l</span><small data-i18n="rcDisc">chegirma 10%</small></span><span>10 800</span></div>
+                <div class="rl ri"><span data-i18n="rcSugar">Shakar 1 kg</span><span>14 500</span></div>
+                <hr class="receipt__hr">
+                <div class="rl rl--total"><span data-i18n="rcTotal">JAMI</span><span>53 300</span></div>
+                <div class="rl"><span data-i18n="rcCash">Naqd</span><span>30 000</span></div>
+                <div class="rl"><span data-i18n="rcDebt">Nasiya</span><span>23 300</span></div>
+                <div class="receipt__c"><span class="receipt__tag" data-i18n="rcPage">42-bet</span></div>
+                <hr class="receipt__hr">
+                <div class="receipt__c receipt__muted" data-i18n="rcThanks">Rahmat! Qaytib keling!</div>
+              </div>
             </div>
-
-            <div class="hero-visual">
-                <div class="card-savdo glass-card animate-float">
-                    <div class="d-flex justify-between" style="margin-bottom: 1rem;">
-                        <div>
-                            <p style="font-size: 0.7rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase;">Bugungi Savdo</p>
-                            <h3 style="font-size: 1.5rem; font-weight: 900;">4,250,000 so'm</h3>
-                        </div>
-                        <div style="width:40px; height:40px; background:#ecfdf5; color:#10b981; border-radius:10px; display:flex; align-items:center; justify-content:center;">
-                            <i class="fa-solid fa-arrow-trend-up"></i>
-                        </div>
-                    </div>
-                    <div class="chart-mock">
-                        <div class="bar" style="height:40%"></div>
-                        <div class="bar" style="height:70%"></div>
-                        <div class="bar" style="height:45%"></div>
-                        <div class="bar bar-active" style="height:90%"></div>
-                        <div class="bar" style="height:60%"></div>
-                        <div class="bar bar-active" style="height:100%"></div>
-                    </div>
-                </div>
-                
-                <div class="card-status">
-                    <div class="d-flex items-center gap-2">
-                        <img src="/static/img/icon-512.png" style="width:36px; border-radius:8px;" alt="icon">
-                        <div>
-                            <p style="font-size: 10px; font-weight: 800; color: #94a3b8;">TIZIM HOLATI</p>
-                            <p style="font-size: 12px; font-weight: 700; color: #16a34a;">● Online</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="card-kassir glass-card">
-                    <div class="d-flex items-center gap-3">
-                        <div style="width:32px; height:32px; background:var(--secondary); border-radius:50%; color:white; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:12px;">K</div>
-                        <span style="font-size: 12px; font-weight: 700;">Kassir: Kamola</span>
-                    </div>
-                </div>
-            </div>
+          </div>
+          <div class="stage__note">
+            <b><i class="fa-solid fa-circle-check"></i><span data-i18n="noteTitle">Internetsiz sotildi</span></b>
+            <span data-i18n="noteText">Aloqa tiklanganda chek o'zi serverga yuboriladi</span>
+          </div>
         </div>
+      </div>
     </section>
 
-    <!-- Partners -->
-    <section class="partners">
-        <div class="container text-center">
-            <p class="partners-p">Har qanday soha uchun mos</p>
-            <div class="partners-list">
-                <div class="partner-item"><i class="fa-solid fa-shirt"></i> Kiyim do'kon</div>
-                <div class="partner-item"><i class="fa-solid fa-burger"></i> FastFood</div>
-                <div class="partner-item"><i class="fa-solid fa-mobile-screen"></i> Aksessuarlar</div>
-                <div class="partner-item"><i class="fa-solid fa-carrot"></i> Minimarket</div>
-            </div>
+    <!-- ═══ Imkoniyatlar ═══ -->
+    <section class="sec sec--wash" id="features" aria-labelledby="features-h">
+      <div class="wrap">
+        <div class="sec__head">
+          <h2 id="features-h" data-i18n="featTitle">Kassir, sotuvchi va do'kon egasi uchun</h2>
+          <p data-i18n="featLead">Har kungi ishlar qanday bajarilishiga qarab tuzilgan: tez sotish, qarzni yo'qotmaslik, kassadagi pulni bilish.</p>
         </div>
+
+        <div class="jobs">
+          <div class="job">
+            <div class="job__title">
+              <h3 data-i18n="jSellT">Sotish</h3>
+              <p data-i18n="jSellD">Navbat cho'zilmasin</p>
+            </div>
+            <ul class="job__list">
+              <li class="feat"><span class="feat__ico"><i class="fa-solid fa-barcode" aria-hidden="true"></i></span><div><h4 data-i18n="f1t">Skaner va qidiruv</h4><p data-i18n="f1d">Shtrix-kod skaneri, telefon kamerasi, tovar nomi yoki qisqa PLU kodi orqali savatga qo'shiladi.</p></div></li>
+              <li class="feat"><span class="feat__ico"><i class="fa-solid fa-weight-scale" aria-hidden="true"></i></span><div><h4 data-i18n="f2t">Tarozidagi tovarlar</h4><p data-i18n="f2d">Tarozi chiqargan shtrix-koddan vazn o'zi o'qiladi. Kilogramm, litr va metrda sotish mumkin.</p></div></li>
+              <li class="feat"><span class="feat__ico"><i class="fa-solid fa-money-bill-transfer" aria-hidden="true"></i></span><div><h4 data-i18n="f3t">Naqd, karta yoki ikkalasi</h4><p data-i18n="f3d">Aralash to'lov, qaytim hisobi, chekka yoki tovarga chegirma. Mijozni kutib turish uchun chekni chetga qo'yib turish.</p></div></li>
+              <li class="feat"><span class="feat__ico"><i class="fa-solid fa-receipt" aria-hidden="true"></i></span><div><h4 data-i18n="f4t">Chek va qaytarish</h4><p data-i18n="f4d">58 va 80 mm termoprinterga chek. Tovarni qisman qaytarish yoki chekni bekor qilish — sababi bilan yoziladi.</p></div></li>
+            </ul>
+          </div>
+
+          <div class="job">
+            <div class="job__title">
+              <h3 data-i18n="jCashT">Pul nazorati</h3>
+              <p data-i18n="jCashD">Kassada qancha bo'lishi kerakligi aniq</p>
+            </div>
+            <ul class="job__list">
+              <li class="feat"><span class="feat__ico"><i class="fa-solid fa-cash-register" aria-hidden="true"></i></span><div><h4 data-i18n="f5t">Smena va Z-hisobot</h4><p data-i18n="f5d">Kassir smenani ochadi va yopadi. Sanalgan naqd kutilgan summa bilan solishtiriladi, kamomad darhol ko'rinadi.</p></div></li>
+              <li class="feat"><span class="feat__ico"><i class="fa-solid fa-user-shield" aria-hidden="true"></i></span><div><h4 data-i18n="f6t">Kim, qachon, nima qildi</h4><p data-i18n="f6d">Narx o'zgarishi, chek bekor qilish, qoldiq tuzatish jurnalga yoziladi. Kassir chegirmasiga chegara qo'yiladi.</p></div></li>
+              <li class="feat"><span class="feat__ico"><i class="fa-solid fa-chart-column" aria-hidden="true"></i></span><div><h4 data-i18n="f7t">Foyda va hisobotlar</h4><p data-i18n="f7d">Kunlik savdo, sof foyda, eng ko'p sotilgan tovarlar, chiqimlar va ta'minotchilarga qarz.</p></div></li>
+              <li class="feat"><span class="feat__ico"><i class="fa-solid fa-users-gear" aria-hidden="true"></i></span><div><h4 data-i18n="f8t">Xodimlar</h4><p data-i18n="f8d">Har kassirning o'z PIN kodi va huquqlari. Egasi hamma narsani ko'radi, kassir esa faqat sotadi.</p></div></li>
+            </ul>
+          </div>
+
+          <div class="job">
+            <div class="job__title">
+              <h3 data-i18n="jStockT">Ombor</h3>
+              <p data-i18n="jStockD">Qoldiq haqiqatga mos</p>
+            </div>
+            <ul class="job__list">
+              <li class="feat"><span class="feat__ico"><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i></span><div><h4 data-i18n="f9t">Kirim hujjati</h4><p data-i18n="f9d">Ta'minotchidan kelgan tovarlar bitta hujjat bilan qabul qilinadi. Tannarx o'rtacha bo'yicha o'zi hisoblanadi.</p></div></li>
+              <li class="feat"><span class="feat__ico"><i class="fa-solid fa-clipboard-check" aria-hidden="true"></i></span><div><h4 data-i18n="f10t">Inventarizatsiya</h4><p data-i18n="f10d">Sanab chiqilgan qoldiq kiritiladi, kamomad va ortiqcha so'mda ko'rsatiladi.</p></div></li>
+              <li class="feat"><span class="feat__ico"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></span><div><h4 data-i18n="f11t">Tovarlarni tez kiritish</h4><p data-i18n="f11d">Nakladnoyning rasmi yoki Excel fayldan tovarlar ro'yxati tuziladi — tekshirib, bitta tugma bilan qo'shasiz.</p></div></li>
+              <li class="feat"><span class="feat__ico"><i class="fa-solid fa-bell" aria-hidden="true"></i></span><div><h4 data-i18n="f12t">Kam qolgan tovarlar</h4><p data-i18n="f12d">Har tovar uchun chegara qo'yiladi — tugashidan oldin ro'yxatda ko'rinadi.</p></div></li>
+            </ul>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <!-- Features -->
-    <section id="features" class="features">
-        <div class="container">
-            <div class="section-head text-center">
-                <h2>Nega aynan NovaPOS?</h2>
-                <p>Biznesingizni cho'ntagingizga solib yurish imkonini beramiz.</p>
-            </div>
-
-            <div class="features-grid">
-                <div class="feature-card">
-                    <div class="icon-box"><i class="fa-solid fa-bolt"></i></div>
-                    <h3>Juda Tezkor</h3>
-                    <p>PWA texnologiyasi sababli sahifalar soniyaning ulushlarida yuklanadi. Internet sekin bo'lsa ham muammosiz ishlaydi.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon-box" style="color:var(--secondary)"><i class="fa-solid fa-cloud"></i></div>
-                    <h3>100% Bulutli</h3>
-                    <p>Ma'lumotlaringiz xavfsiz serverlarda saqlanadi. Kompyuteringiz buzilib qolsa ham, biznesingiz to'xtab qolmaydi.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon-box" style="color:#a855f7"><i class="fa-solid fa-mobile-screen-button"></i></div>
-                    <h3>Moslashuvchan</h3>
-                    <p>Kompyuter, Planshet yoki Telefon. Ekran o'lchami har qanday qurilmaga avtomatik moslashadi.</p>
-                </div>
-            </div>
+    <!-- ═══ Nasiya daftari ═══ -->
+    <section class="sec" id="nasiya" aria-labelledby="nasiya-h">
+      <div class="wrap ledger">
+        <div class="ledger__text">
+          <h2 id="nasiya-h" data-i18n="ledTitle">Nasiya daftari — o'sha daftar, faqat yo'qolmaydi</h2>
+          <p data-i18n="ledLead">Mijoz "meni 42-betga yozing" desa, xuddi shunday yozasiz. Keyin bet raqami, ism yoki telefon bo'yicha bir zumda topiladi.</p>
+          <ul>
+            <li><i class="fa-solid fa-check" aria-hidden="true"></i><span data-i18n="led1">Qarz sotuv bilan birga o'zi yoziladi</span></li>
+            <li><i class="fa-solid fa-check" aria-hidden="true"></i><span data-i18n="led2">Qisman to'lovlar sanasi bilan saqlanadi</span></li>
+            <li><i class="fa-solid fa-check" aria-hidden="true"></i><span data-i18n="led3">Kim qancha qarzligi bitta ro'yxatda</span></li>
+          </ul>
         </div>
+        <div aria-hidden="true">
+          <div class="search"><i class="fa-solid fa-magnifying-glass"></i><span>42</span><span class="search__caret"></span></div>
+          <div class="page">
+            <div class="page__no" data-i18n="pgNo">42-bet</div>
+            <div class="page__name">Dilnoza Karimova</div>
+            <div class="page__phone">+998 90 123 45 67</div>
+            <div class="page__row"><span data-i18n="pg1">14.11 — non, sut, guruch</span><span>86 000</span></div>
+            <div class="page__row page__row--pay"><span data-i18n="pg2">18.11 — to'lov</span><span>−50 000</span></div>
+            <div class="page__row"><span data-i18n="pg3">22.11 — chek #1284</span><span>23 300</span></div>
+            <div class="page__row page__row--sum"><span data-i18n="pgSum">Qarz</span><span>59 300</span></div>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <!-- PWA Section -->
-    <section id="pwa" class="pwa-sec">
-        <div class="container pwa-flex">
-            <div class="pwa-content">
-                <div class="pwa-badge">
-                    <i class="fa-brands fa-chrome" style="color:#facc15"></i>
-                    <i class="fa-brands fa-safari" style="color:#3b82f6"></i>
-                    <i class="fa-brands fa-edge" style="color:#22c55e"></i>
-                    <span style="font-weight:700; font-size:14px; margin-left:10px;">Cross-Platform (PWA)</span>
-                </div>
-                <h2>Yuklab olish shart emas!</h2>
-                <p style="color:#94a3b8; font-size:1.1rem; margin-bottom:2rem;">Saytga kiring va "Bosh ekranga qo'shish" tugmasini bosing. PlayMarket'siz ham ilova kabi ishlaydi.</p>
-                
-                <ul class="pwa-list">
-                    <li><div class="check-circle"><i class="fa-solid fa-check"></i></div> Xotiradan deyarli joy olmaydi</li>
-                    <li><div class="check-circle"><i class="fa-solid fa-check"></i></div> Har qanday qurilmada ishlaydi</li>
-                    <li><div class="check-circle"><i class="fa-solid fa-check"></i></div> Avtomatik yangilanadi</li>
-                </ul>
-
-                <div style="padding:1.5rem; background:#1e293b; border-radius:1rem; border:1px solid #334155; display:inline-block;">
-                    <p style="font-size:11px; font-weight:800; color:#64748b; text-transform:uppercase; margin-bottom:1rem;">Qo'llab quvvatlaydi:</p>
-                    <div class="d-flex gap-4" style="font-size: 1.5rem; color:#94a3b8;">
-                        <i class="fa-brands fa-android"></i>
-                        <i class="fa-brands fa-apple"></i>
-                        <i class="fa-brands fa-windows"></i>
-                        <i class="fa-solid fa-laptop"></i>
-                    </div>
-                </div>
-            </div>
-
-            <div class="phone-mockup">
-                <div class="phone-inner">
-                    <div class="phone-header">
-                        <div class="d-flex justify-between">
-                            <div>
-                                <h2 style="font-size:16px;">Kassa</h2>
-                                <p style="font-size:10px; opacity:0.7;">Smena: Ochiq</p>
-                            </div>
-                            <img src="/static/img/icon-512.png" style="width:30px; height:30px; border-radius:6px; background:white;">
-                        </div>
-                    </div>
-                    <div class="phone-content">
-                        <div class="mock-item"></div>
-                        <div class="mock-item"></div>
-                        <div class="mock-item"></div>
-                        <div class="mock-item"></div>
-                    </div>
-                    <!-- Popup Simulation -->
-                    <div style="position:absolute; bottom:20px; left:15px; right:15px; background:white; padding:12px; border-radius:15px; box-shadow:0 10px 30px rgba(0,0,0,0.2); display:flex; justify-content:space-between; align-items:center;">
-                        <div class="d-flex items-center gap-2">
-                            <img src="/static/img/icon-512.png" style="width:32px; border-radius:8px;">
-                            <span style="font-size:12px; font-weight:800; color:#1e293b;">NovaPOS</span>
-                        </div>
-                        <button class="btn btn-primary" style="padding:6px 12px; font-size:11px;">O'rnatish</button>
-                    </div>
-                </div>
-            </div>
+    <!-- ═══ Qanday boshlanadi ═══ -->
+    <section class="sec sec--wash" aria-labelledby="steps-h">
+      <div class="wrap">
+        <div class="sec__head">
+          <h2 id="steps-h" data-i18n="stTitle">Bugunoq sotishni boshlang</h2>
         </div>
+        <ol class="steps">
+          <li class="step"><h3 data-i18n="s1t">Ro'yxatdan o'ting</h3><p data-i18n="s1d">Do'kon nomi, login va parol — bir daqiqa. 30 kun bepul, karta so'ralmaydi.</p></li>
+          <li class="step"><h3 data-i18n="s2t">Tovarlarni kiriting</h3><p data-i18n="s2d">Skaner bilan birma-bir, Excel fayldan yoki nakladnoy rasmidan.</p></li>
+          <li class="step"><h3 data-i18n="s3t">Kassirlarni qo'shing</h3><p data-i18n="s3d">Har biriga PIN kod bering. Telefon yoki planshetda kassani ochib, sotishni boshlaydi.</p></li>
+        </ol>
+      </div>
     </section>
 
-    <!-- CTA -->
-    <section class="cta">
-        <div class="container">
-            <h2>Ishonchli va Xavfsiz</h2>
-            <p>Minglab tranzaksiyalar xavfsizligi ta'minlangan. 30 kun bepul sinov uchun ro'yxatdan o'ting.</p>
-            <div class="d-flex gap-3 justify-center" style="flex-wrap: wrap;">
-                <a href="/app/register" class="btn" style="background:white; color:var(--primary); font-size:1.25rem; padding: 1.5rem 3rem;">Bepul Boshlash</a>
-                <a href="https://t.me/novapos_demo" class="btn" style="background:rgba(0,0,0,0.2); color:white; font-size:1.25rem; padding: 1.5rem 3rem;">
-                    <i class="fa-brands fa-telegram" style="margin-right: 10px;"></i> Telegram
-                </a>
-            </div>
+    <!-- ═══ Uskunalar ═══ -->
+    <section class="sec" id="gear" aria-labelledby="gear-h">
+      <div class="wrap">
+        <div class="sec__head">
+          <h2 id="gear-h" data-i18n="gearTitle">Bor uskunangiz bilan ishlaydi</h2>
+          <p data-i18n="gearLead">Yangi kompyuter yoki maxsus kassa apparati shart emas. Brauzer ochiladigan har qanday qurilma yetadi.</p>
         </div>
+        <ul class="gear">
+          <li><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i><h3 data-i18n="g1t">Telefon va planshet</h3><p data-i18n="g1d">Android va iPhone. Bosh ekranga ilova sifatida o'rnatiladi.</p></li>
+          <li><i class="fa-solid fa-desktop" aria-hidden="true"></i><h3 data-i18n="g2t">Kompyuter</h3><p data-i18n="g2d">Windows, macOS, Linux — Chrome, Edge yoki boshqa brauzerda.</p></li>
+          <li><i class="fa-solid fa-barcode" aria-hidden="true"></i><h3 data-i18n="g3t">Skaner va tarozi</h3><p data-i18n="g3d">USB yoki Bluetooth skaner, telefon kamerasi, shtrix-kod chiqaradigan tarozi.</p></li>
+          <li><i class="fa-solid fa-print" aria-hidden="true"></i><h3 data-i18n="g4t">Chek printer</h3><p data-i18n="g4d">58 va 80 mm termoprinter: Bluetooth, Android'da RawBT, kompyuterda QZ Tray.</p></li>
+        </ul>
+      </div>
     </section>
 
-    <!-- Footer -->
-    <footer>
-        <div class="container">
-            <div class="footer-grid">
-                <div class="footer-brand">
-                    <div class="logo" style="margin-bottom: 1.5rem;">
-                        <img src="/static/img/icon-512.png" alt="Logo" style="filter: grayscale(1); opacity:0.6;">
-                        <span>Nova<span>POS</span></span>
-                    </div>
-                    <p style="color:var(--text-muted); max-width:320px;">Savdo jarayonlarini avtomatlashtirish, ombor nazorati va CRM tizimi. Barchasi bitta PWA ilovada.</p>
-                </div>
-                <div class="footer-links">
-                    <h4>Mahsulot</h4>
-                    <ul>
-                        <li><a href="#">Imkoniyatlar</a></li>
-                        <li><a href="#">Narxlar</a></li>
-                        <li><a href="#">Yangiliklar</a></li>
-                    </ul>
-                </div>
-                <div class="footer-links">
-                    <h4>Yordam</h4>
-                    <ul>
-                        <li><a href="#">Qo'llanma</a></li>
-                        <li><a href="#">Aloqa</a></li>
-                        <li><a href="#">Maxfiylik siyosati</a></li>
-                    </ul>
-                </div>
-            </div>
-            <div class="footer-bottom">
-                <p>© 2026 NovaPOS Inc.</p>
-                <div class="d-flex gap-4">
-                    <a href="#"><i class="fa-brands fa-instagram"></i></a>
-                    <a href="#"><i class="fa-brands fa-telegram"></i></a>
-                    <a href="#"><i class="fa-brands fa-facebook"></i></a>
-                </div>
-            </div>
+    <!-- ═══ Narxlar (tariflar bazadan; bo'lmasa bo'lim yashiriladi) ═══ -->
+    <section class="sec sec--wash" id="pricing" aria-labelledby="pricing-h" hidden>
+      <div class="wrap">
+        <div class="sec__head">
+          <h2 id="pricing-h" data-i18n="prTitle">Narxlar</h2>
+          <p data-i18n="prLead">Avval 30 kun bepul ishlating. Keyin do'koningizga mos muddatni tanlaysiz.</p>
         </div>
-    </footer>
+        <div class="plans" id="plans"></div>
+      </div>
+    </section>
+
+    <!-- ═══ Savollar ═══ -->
+    <section class="sec" id="faq" aria-labelledby="faq-h">
+      <div class="wrap">
+        <div class="sec__head"><h2 id="faq-h" data-i18n="faqTitle">Ko'p beriladigan savollar</h2></div>
+        <div class="faq">
+          <details><summary><span data-i18n="q1">Internet uzilib qolsa nima bo'ladi?</span><i class="fa-solid fa-plus" aria-hidden="true"></i></summary>
+            <p data-i18n="a1">Kassa sotishda davom etadi. Cheklar qurilmada saqlanadi va aloqa tiklanganda serverga o'zi yuboriladi. Qayta yuborishda bitta chek ikki marta yozilmaydi.</p></details>
+          <details><summary><span data-i18n="q2">Ma'lumotlarim qayerda saqlanadi?</span><i class="fa-solid fa-plus" aria-hidden="true"></i></summary>
+            <p data-i18n="a2">Serverdagi bazada. Telefon yo'qolsa yoki buzilsa, boshqa qurilmadan kirib ishni davom ettirasiz. Har do'konning ma'lumoti faqat o'ziga ko'rinadi.</p></details>
+          <details><summary><span data-i18n="q3">Kassir narxni o'zgartirib yoki katta chegirma berib qo'ya oladimi?</span><i class="fa-solid fa-plus" aria-hidden="true"></i></summary>
+            <p data-i18n="a3">Yo'q. Sotuv narxini faqat egasi o'zgartiradi, kassir chegirmasiga esa foiz chegarasi qo'yiladi. Tannarxdan arzon sotish va chek bekor qilish jurnalda ko'rinadi.</p></details>
+          <details><summary><span data-i18n="q4">Bir nechta kassa yoki xodim bo'lsa-chi?</span><i class="fa-solid fa-plus" aria-hidden="true"></i></summary>
+            <p data-i18n="a4">Har bir kassir o'z qurilmasida, o'z smenasi bilan ishlaydi. Qoldiq va narxlar hamma qurilmada bir vaqtda yangilanadi.</p></details>
+          <details><summary><span data-i18n="q5">30 kun tugagach nima bo'ladi?</span><i class="fa-solid fa-plus" aria-hidden="true"></i></summary>
+            <p data-i18n="a5">Ilova ichida tarifni tanlab, to'lov chekini yuborasiz. Tasdiqlangach ish davom etadi — kiritilgan tovarlar, qarzlar va hisobotlar saqlanib qoladi.</p></details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ Yakuniy chaqiriq ═══ -->
+    <section class="final" aria-labelledby="final-h">
+      <div class="wrap final__in">
+        <div>
+          <h2 id="final-h" data-i18n="finTitle">Ertangi savdoni NovaPOS'da qiling</h2>
+          <p data-i18n="finLead">Ro'yxatdan o'tish bir daqiqa oladi.</p>
+        </div>
+        <a class="btn btn--primary btn--lg" href="/app/register" data-i18n="heroCta">30 kun bepul sinab ko'rish</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot__in">
+      <span>© <span id="year">2026</span> NovaPOS</span>
+      <nav aria-label="Pastki havolalar" data-i18n-attr="aria-label:footLabel">
+        <a href="#features" data-i18n="navFeatures">Imkoniyatlar</a>
+        <a href="#faq" data-i18n="navFaq">Savollar</a>
+        <a href="/app/login" data-i18n="login">Kirish</a>
+        <a href="/app/register" data-i18n="register">Ro'yxatdan o'tish</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+  (function () {
+    // ═══ Matnlar: o'zbek (asl, HTML ichida) va rus ═══
+    var RU = {
+      skip: 'Перейти к содержимому', navLabel: 'Разделы страницы', footLabel: 'Ссылки внизу',
+      navFeatures: 'Возможности', navLedger: 'Тетрадь долгов', navGear: 'Оборудование', navPricing: 'Цены', navFaq: 'Вопросы',
+      langLabel: 'Язык', themeDark: 'Тёмная тема', themeLight: 'Светлая тема', menu: 'Меню',
+      login: 'Войти', start: 'Начать бесплатно', register: 'Регистрация',
+      heroTitle: 'Касса вашего магазина — на телефоне, планшете и компьютере',
+      heroLead: 'Продажи, склад, тетрадь долгов и дневной кассовый отчёт в одном месте. Если пропадёт интернет, касса продолжит продавать.',
+      heroCta: 'Попробовать 30 дней бесплатно', heroMore: 'Что она умеет',
+      fact1: 'Без банковской карты', fact2: 'Продаёт без интернета', fact3: 'Ничего не нужно устанавливать',
+      rcNo: 'Чек', rcBread: 'Хлеб', rcApple: 'Яблоки', rcScale: 'весы: 1,25 кг × 16 000', rcMilk: 'Молоко 1 л', rcDisc: 'скидка 10%',
+      rcSugar: 'Сахар 1 кг', rcTotal: 'ИТОГО', rcCash: 'Наличные', rcDebt: 'В долг', rcPage: 'стр. 42', rcThanks: 'Спасибо! Ждём снова!',
+      noteTitle: 'Продано без интернета', noteText: 'Когда связь вернётся, чек сам отправится на сервер',
+      featTitle: 'Для кассира, продавца и владельца',
+      featLead: 'Устроено вокруг ежедневной работы: быстро продать, не потерять долги, знать, сколько денег в кассе.',
+      jSellT: 'Продажа', jSellD: 'Чтобы очередь не росла',
+      f1t: 'Сканер и поиск', f1d: 'Товар добавляется сканером штрихкодов, камерой телефона, по названию или короткому PLU-коду.',
+      f2t: 'Весовой товар', f2d: 'Вес считывается со штрихкода весов. Можно продавать в килограммах, литрах и метрах.',
+      f3t: 'Наличные, карта или вместе', f3d: 'Смешанная оплата, расчёт сдачи, скидка на чек или товар. Чек можно отложить, пока покупатель вернётся.',
+      f4t: 'Чек и возврат', f4d: 'Печать на термопринтер 58 и 80 мм. Частичный возврат или отмена чека — с указанием причины.',
+      jCashT: 'Контроль денег', jCashD: 'Всегда ясно, сколько должно быть в кассе',
+      f5t: 'Смена и Z-отчёт', f5d: 'Кассир открывает и закрывает смену. Пересчитанные наличные сверяются с ожидаемой суммой — недостача видна сразу.',
+      f6t: 'Кто, когда и что сделал', f6d: 'Изменение цены, отмена чека и корректировка остатка записываются в журнал. Скидку кассира можно ограничить.',
+      f7t: 'Прибыль и отчёты', f7d: 'Дневные продажи, чистая прибыль, самые продаваемые товары, расходы и долги поставщикам.',
+      f8t: 'Сотрудники', f8d: 'У каждого кассира свой PIN-код и права. Владелец видит всё, кассир только продаёт.',
+      jStockT: 'Склад', jStockD: 'Остатки совпадают с реальностью',
+      f9t: 'Документ прихода', f9d: 'Товар от поставщика принимается одним документом. Себестоимость пересчитывается по средней.',
+      f10t: 'Инвентаризация', f10d: 'Вводите пересчитанный остаток — недостача и излишек показываются в сумах.',
+      f11t: 'Быстрый ввод товаров', f11d: 'Список товаров составляется по фото накладной или из Excel-файла — проверяете и добавляете одной кнопкой.',
+      f12t: 'Заканчивающиеся товары', f12d: 'Для каждого товара задаётся порог — он появится в списке до того, как закончится.',
+      ledTitle: 'Тетрадь долгов — та же тетрадь, только не потеряется',
+      ledLead: 'Покупатель говорит: «Запишите меня на 42-ю страницу» — так и записываете. Потом находите за секунду по номеру страницы, имени или телефону.',
+      led1: 'Долг записывается сам вместе с продажей', led2: 'Частичные оплаты хранятся с датой', led3: 'Кто сколько должен — в одном списке',
+      pgNo: 'стр. 42', pg1: '14.11 — хлеб, молоко, рис', pg2: '18.11 — оплата', pg3: '22.11 — чек #1284', pgSum: 'Долг',
+      stTitle: 'Начните продавать уже сегодня',
+      s1t: 'Зарегистрируйтесь', s1d: 'Название магазина, логин и пароль — одна минута. 30 дней бесплатно, карта не нужна.',
+      s2t: 'Добавьте товары', s2d: 'Сканером по одному, из Excel-файла или по фото накладной.',
+      s3t: 'Добавьте кассиров', s3d: 'Выдайте каждому PIN-код. Кассир открывает кассу на телефоне или планшете и начинает продавать.',
+      gearTitle: 'Работает с тем, что у вас уже есть',
+      gearLead: 'Новый компьютер или специальный кассовый аппарат не нужны. Подойдёт любое устройство с браузером.',
+      g1t: 'Телефон и планшет', g1d: 'Android и iPhone. Устанавливается на главный экран как приложение.',
+      g2t: 'Компьютер', g2d: 'Windows, macOS, Linux — в Chrome, Edge или другом браузере.',
+      g3t: 'Сканер и весы', g3d: 'USB или Bluetooth-сканер, камера телефона, весы с печатью штрихкода.',
+      g4t: 'Чековый принтер', g4d: 'Термопринтер 58 и 80 мм: Bluetooth, RawBT на Android, QZ Tray на компьютере.',
+      prTitle: 'Цены', prLead: 'Сначала 30 дней бесплатно. Потом выбираете подходящий срок.',
+      faqTitle: 'Частые вопросы',
+      q1: 'Что будет, если пропадёт интернет?', a1: 'Касса продолжит продавать. Чеки сохраняются на устройстве и сами отправляются на сервер, когда связь вернётся. Повторная отправка не создаёт дублей.',
+      q2: 'Где хранятся мои данные?', a2: 'В базе на сервере. Если телефон потеряется или сломается, войдёте с другого устройства и продолжите работу. Данные каждого магазина видны только ему.',
+      q3: 'Может ли кассир поменять цену или дать большую скидку?', a3: 'Нет. Цену продажи меняет только владелец, а для скидки кассира задаётся предел в процентах. Продажа ниже себестоимости и отмена чека видны в журнале.',
+      q4: 'А если касс или сотрудников несколько?', a4: 'Каждый кассир работает на своём устройстве со своей сменой. Остатки и цены обновляются на всех устройствах одновременно.',
+      q5: 'Что будет после 30 дней?', a5: 'В приложении выбираете тариф и отправляете чек об оплате. После подтверждения работа продолжается — товары, долги и отчёты сохраняются.',
+      finTitle: 'Завтрашнюю торговлю — уже в NovaPOS', finLead: 'Регистрация занимает одну минуту.',
+      trialName: 'Пробный период', trialPrice: 'Бесплатно', trialDesc: '30 дней, все возможности', trialCta: 'Начать',
+      planCta: 'Выбрать', perMonths: function (m) { return m === 1 ? 'за 1 месяц' : 'за ' + m + (m < 5 ? ' месяца' : ' месяцев'); },
+      sum: 'сум',
+      pageTitle: 'NovaPOS — касса, склад и тетрадь долгов для магазина',
+      pageDesc: 'NovaPOS — касса для телефона, планшета и компьютера: продажи, склад, тетрадь долгов, отчёт по смене. Работает без интернета. 30 дней бесплатно.'
+    };
+    var UZX = {   // HTML'da yo'q (dinamik) o'zbekcha matnlar
+      themeDark: 'Tungi rejim', themeLight: 'Kunduzgi rejim',
+      trialName: 'Sinov muddati', trialPrice: 'Bepul', trialDesc: '30 kun, hamma imkoniyatlar', trialCta: 'Boshlash',
+      planCta: 'Tanlash', perMonths: function (m) { return m + ' oy uchun'; }, sum: "so'm"
+    };
+
+    var root = document.documentElement;
+    var UZ = {};   // asl o'zbekcha matnlar HTML'dan yig'iladi — tarjimani qaytarish uchun
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      var k = el.getAttribute('data-i18n'); if (!(k in UZ)) UZ[k] = el.textContent;
+    });
+    document.querySelectorAll('[data-i18n-attr]').forEach(function (el) {
+      el.getAttribute('data-i18n-attr').split(';').forEach(function (p) {
+        var a = p.split(':'); if (!(a[1] in UZ)) UZ[a[1]] = el.getAttribute(a[0]);
+      });
+    });
+    UZ.pageTitle = document.title;
+    UZ.pageDesc = document.querySelector('meta[name="description"]').content;
+    for (var k in UZX) UZ[k] = UZX[k];
+
+    function t(key) { var d = root.lang === 'ru' ? RU : UZ; return key in d ? d[key] : UZ[key]; }
+
+    function applyLang(lang) {
+      root.lang = lang;
+      document.querySelectorAll('[data-i18n]').forEach(function (el) { el.textContent = t(el.getAttribute('data-i18n')); });
+      document.querySelectorAll('[data-i18n-attr]').forEach(function (el) {
+        el.getAttribute('data-i18n-attr').split(';').forEach(function (p) { var a = p.split(':'); el.setAttribute(a[0], t(a[1])); });
+      });
+      document.title = t('pageTitle');
+      document.querySelector('meta[name="description"]').content = t('pageDesc');
+      document.querySelectorAll('[data-lang]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === lang)); });
+      syncTheme();
+      renderPlans();
+    }
+
+    // ═══ Mavzu ═══
+    function syncTheme() {
+      var dark = root.getAttribute('data-theme') === 'dark';
+      document.querySelectorAll('[data-theme-toggle]').forEach(function (b) {
+        b.setAttribute('aria-label', t(dark ? 'themeLight' : 'themeDark'));
+        b.querySelector('i').className = 'fa-solid ' + (dark ? 'fa-sun' : 'fa-moon');
+      });
+    }
+    document.querySelectorAll('[data-theme-toggle]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        try { localStorage.setItem('pos_theme', next); } catch (e) {}
+        syncTheme();
+      });
+    });
+    document.querySelectorAll('[data-lang]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var l = b.getAttribute('data-lang');
+        try { localStorage.setItem('novapos_lang', l); } catch (e) {}
+        applyLang(l);
+      });
+    });
+
+    // ═══ Mobil menyu ═══
+    var sheet = document.getElementById('sheet'), menuBtn = document.querySelector('.nav__menu');
+    function setMenu(open) {
+      sheet.setAttribute('data-open', String(open));
+      menuBtn.setAttribute('aria-expanded', String(open));
+      menuBtn.querySelector('i').className = 'fa-solid ' + (open ? 'fa-xmark' : 'fa-bars');
+    }
+    menuBtn.addEventListener('click', function () { setMenu(sheet.getAttribute('data-open') !== 'true'); });
+    sheet.addEventListener('click', function (e) { if (e.target.closest('a[href^="#"]')) setMenu(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sheet.getAttribute('data-open') === 'true') { setMenu(false); menuBtn.focus(); } });
+
+    // ═══ Narxlar — bazadagi tariflar (bo'lmasa bo'lim va havola yashirin qoladi) ═══
+    var plans = null;
+    function money(n) { return Math.round(n).toLocaleString('ru-RU').replace(/ /g, ' '); }
+    function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+    function renderPlans() {
+      if (!plans || !plans.length) return;
+      var box = document.getElementById('plans'); box.textContent = '';
+      var trial = el('div', 'plan plan--trial');
+      trial.append(el('h3', null, t('trialName')), el('div', 'plan__price', t('trialPrice')), el('p', null, t('trialDesc')), el('div', 'plan__space'));
+      var a = el('a', 'btn btn--primary', t('trialCta')); a.href = '/app/register'; trial.append(a);
+      box.append(trial);
+      plans.forEach(function (p) {
+        var c = el('div', 'plan');
+        var price = el('div', 'plan__price', money(p.price));
+        price.append(el('small', null, t('sum') + ', ' + t('perMonths')(p.months)));
+        c.append(el('h3', null, p.name), price);
+        if (p.description) c.append(el('p', null, p.description));
+        c.append(el('div', 'plan__space'));
+        var b = el('a', 'btn btn--line', t('planCta')); b.href = '/app/register'; c.append(b);
+        box.append(c);
+      });
+    }
+    fetch('/api/subscriptions/tarifs').then(function (r) { return r.ok ? r.json() : []; }).then(function (list) {
+      plans = (Array.isArray(list) ? list : []).filter(function (p) { return p && p.price > 0 && p.months > 0; })
+        .sort(function (a, b) { return a.months - b.months; });
+      if (!plans.length) { document.querySelectorAll('[data-pricing]').forEach(function (x) { x.hidden = true; }); return; }
+      document.getElementById('pricing').hidden = false;
+      renderPlans();
+    }).catch(function () { document.querySelectorAll('[data-pricing]').forEach(function (x) { x.hidden = true; }); });
+
+    document.getElementById('year').textContent = new Date().getFullYear();
+    applyLang(root.lang === 'ru' ? 'ru' : 'uz');
+  })();
+  </script>
 </body>
 </html>

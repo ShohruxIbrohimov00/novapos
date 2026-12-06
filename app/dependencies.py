@@ -16,17 +16,13 @@ from datetime import datetime, timezone
 import os
 
 from app.database import get_db
+from app.timezone_utils import now_tashkent
 from app import models
 
 # ─── Config ───────────────────────────────────────────────────
-_DEFAULT_SECRET = "novapos-super-secret-change-in-production-2024"
-SECRET_KEY = os.getenv("SECRET_KEY", _DEFAULT_SECRET)
-if SECRET_KEY == _DEFAULT_SECRET:
-    import logging as _logging
-    _logging.getLogger(__name__).warning(
-        "⚠️  SECRET_KEY .env da berilmagan! Standart kalit ishlatilmoqda — "
-        "bu bilan istalgan odam soxta token yasay oladi. Serverda albatta o'rnating."
-    )
+# ✅ Production'da kuchli SECRET_KEY majburiy (aks holda server ishga tushmaydi) — app/security.py
+from app.security import load_secret_key
+SECRET_KEY = load_secret_key()
 ALGORITHM  = "HS256"
 
 security = HTTPBearer()
@@ -56,7 +52,7 @@ def _check_store_subscription(employee: models.Employee, path: str) -> None:
         return
     if not store.is_active:
         raise HTTPException(403, "Do'kon bloklangan. Administrator bilan bog'laning.")
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    now = now_tashkent()
     if store.subscription_expires_at and store.subscription_expires_at < now:
         code = ("SUBSCRIPTION_EXPIRED_PENDING" if store.payment_status == "pending"
                 else "SUBSCRIPTION_EXPIRED")
@@ -93,15 +89,20 @@ async def get_current_employee(
 
     if not employee:
         raise exc
+    # ✅ Parol o'zgargan / "hamma qurilmadan chiqish" — eski token bekor
+    if int(payload.get("tv", 0)) != int(employee.token_version or 0):
+        raise HTTPException(401, "Sessiya tugagan. Qaytadan kiring.", headers={"WWW-Authenticate": "Bearer"})
 
     _check_store_subscription(employee, request.url.path)
 
-    # last_seen_at yangilash (background task sifatida — endpoint ni sekinlashtirmaydi)
-    try:
-        employee.last_seen_at = datetime.now(timezone.utc).replace(tzinfo=None)
-        db.commit()
-    except Exception:
-        pass
+    # last_seen_at — daqiqada ko'pi bilan bir marta yoziladi (har so'rovda bazaga yozish sekinlashtiradi)
+    now = now_tashkent()
+    if not employee.last_seen_at or (now - employee.last_seen_at).total_seconds() > 60:
+        try:
+            employee.last_seen_at = now
+            db.commit()
+        except Exception:
+            db.rollback()
 
     return employee
 
@@ -184,6 +185,7 @@ def decode_ws_token(token: str, expected_store_id: int) -> dict:
         "store_id":    store_id,
         "full_name":   full_name,
         "role":        role,
+        "tv":          int(payload.get("tv", 0)),
     }
 
 
@@ -198,6 +200,7 @@ def create_access_token(employee: models.Employee, store_id: int) -> str:
         "store_id":  store_id,
         "role":      employee.role.value if hasattr(employee.role, "value") else employee.role,
         "full_name": employee.full_name,
+        "tv":        int(employee.token_version or 0),   # sessiya versiyasi
         "exp":       expire,
     }
     return _jwt.encode(data, SECRET_KEY, algorithm=ALGORITHM)

@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton } from './Button';
+import { hasKeyboard } from '@/lib/device';
 
 export interface ModalProps {
   open: boolean;
@@ -9,6 +10,10 @@ export interface ModalProps {
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** Oynaga qo'shimcha klass (masalan, o'zgarmas balandlik) */
+  className?: string;
+  /** Juda keng oyna (kompyuterda 1040px) — jadval yoki ikki ustunli tarkib */
+  xl?: boolean;
   /** Fon bosilganda yopilmasin (masalan, saqlanmagan forma) */
   persistent?: boolean;
   /** Oyna ochiq paytda USB skaner ham ishlasin (masalan, chek oynasi). Standart: skaner jim */
@@ -19,7 +24,7 @@ export interface ModalProps {
  * Telefonda pastdan chiqadigan oyna, planshet va kompyuterda markazda.
  * Esc — yopadi, fokus oyna ichida qoladi, orqa fon aylanmaydi.
  */
-export function Modal({ open, onClose, title, children, footer, wide, persistent, allowScanner }: ModalProps) {
+export function Modal({ open, onClose, title, children, footer, wide, xl, persistent, allowScanner, className }: ModalProps) {
   const ref = useRef<HTMLDivElement>(null);
   const lastFocus = useRef<HTMLElement | null>(null);
   // onClose ota komponentda har chizishda yangi bo'lishi mumkin — effekt qayta ishlamasin
@@ -31,9 +36,12 @@ export function Modal({ open, onClose, title, children, footer, wide, persistent
     if (!open) return;
     lastFocus.current = document.activeElement as HTMLElement;
     const el = ref.current;
-    // Birinchi maydonga fokus (yo'q bo'lsa — oynaning o'ziga)
-    const first = el?.querySelector<HTMLElement>('input:not(.sr-only), textarea, select, [role="combobox"], [data-autofocus]');
-    (first ?? el)?.focus({ preventScroll: true });
+    // Kompyuter: birinchi maydonga fokus. Telefon/planshet: oynaning o'ziga — klaviatura o'zidan chiqmasin.
+    // (Oyna ichida autoFocus berilgan maydon allaqachon fokusda bo'lsa — tegilmaydi)
+    if (!el?.contains(document.activeElement)) {
+      const first = hasKeyboard() ? el?.querySelector<HTMLElement>('input, textarea, select, [data-autofocus]') : el?.querySelector<HTMLElement>('[data-autofocus]');
+      (first ?? el)?.focus({ preventScroll: true });
+    }
 
     const onKey = (e: KeyboardEvent) => {
       // Faqat eng ustdagi oyna javob beradi (oyna ichida oyna ochilganda)
@@ -54,7 +62,7 @@ export function Modal({ open, onClose, title, children, footer, wide, persistent
   if (!open) return null;
   return createPortal(
     <div className="ui-modal-backdrop" data-scanner-off={allowScanner ? undefined : ''} onMouseDown={(e) => { if (!persistent && e.target === e.currentTarget) onClose(); }}>
-      <div ref={ref} className={`ui-modal ${wide ? 'ui-modal--wide' : ''}`} role="dialog" aria-modal="true"
+      <div ref={ref} className={`ui-modal${wide ? ' ui-modal--wide' : ''}${xl ? ' ui-modal--xl' : ''}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true"
            aria-label={title} tabIndex={-1}>
         <div className="ui-modal__head">
           <h2 className="ui-modal__title">{title}</h2>

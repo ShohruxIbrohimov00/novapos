@@ -24,3 +24,6 @@ backups/
 # Frontend
 frontend/node_modules/
 frontend/*.tsbuildinfo
+
+# Ishlab chiqish uchun avtomatik yaratilgan maxfiy kalit
+.secret_key

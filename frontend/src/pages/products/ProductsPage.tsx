@@ -5,7 +5,10 @@ import { money, qty } from '@/lib/format';
 import { categoryOf, isLow, NO_CATEGORY, UNIT_SHORT, type Product } from '@/lib/products';
 import { useProducts } from '@/lib/useProducts';
 import { useScanner } from '@/lib/useScanner';
-import { Button, Chips, EmptyState, Field, IconButton, Modal, Page, Skeleton } from '@/components/ui';
+import { useBreakpoint } from '@/lib/useBreakpoint';
+import { ProductTable } from './ProductTable';
+import { Button, EmptyState, Modal, Page, Select, Skeleton } from '@/components/ui';
+import { CameraScanner } from '@/components/CameraScanner';
 import { CategoriesModal } from './CategoriesModal';
 import { LimitsPanel } from './LimitsPanel';
 import { useCategories } from './data';
@@ -23,7 +26,8 @@ function matches(p: Product, term: string) {
 export function ProductsPage() {
   const nav = useNavigate();
   const admin = isAdmin();
-  const { products, ready, synced, refresh } = useProducts();
+  const desktop = useBreakpoint() === 'desktop';
+  const { products, ready, refresh } = useProducts();
   const { categories, reload: reloadCats } = useCategories();
   const [params, setParams] = useSearchParams();
   const filter = params.get('f') ?? ALL;
@@ -31,6 +35,7 @@ export function ProductsPage() {
   const [limit, setLimit] = useState(PAGE);
   const [catsOpen, setCatsOpen] = useState(false);
   const [limitsOpen, setLimitsOpen] = useState(false);
+  const [camera, setCamera] = useState(false);
 
   const setFilter = (f: string) => {
     setLimit(PAGE);
@@ -43,6 +48,24 @@ export function ProductsPage() {
     nav(p ? `/products/${p.id}` : `/products/new?barcode=${encodeURIComponent(code)}`);
   }, [products, nav]);
   useScanner(onScan);
+  // Kamera bilan: tovar topilsa — uning sahifasi; bo'lmasa — yangi tovar shu kod bilan
+  const onCamera = useCallback((code: string) => { setCamera(false); onScan(code); return code; }, [onScan]);
+
+  // "⋯" menyu (telefon/planshet): ombor bilan bog'liq hamma amallar bitta joyda
+  type MenuAct = 'supplies' | 'supply-new' | 'inventory' | 'ai' | 'cats' | 'limits';
+  const menu: { value: MenuAct; label: string; icon: string }[] = [
+    { value: 'supply-new', label: 'Yangi kirim (nakladnoy)', icon: 'fa-truck-ramp-box' },
+    { value: 'supplies', label: 'Kirimlar tarixi', icon: 'fa-clock-rotate-left' },
+    { value: 'inventory', label: 'Inventarizatsiya (sanash)', icon: 'fa-clipboard-check' },
+    { value: 'ai', label: "AI orqali qo'shish", icon: 'fa-wand-magic-sparkles' },
+    { value: 'cats', label: 'Kategoriyalar', icon: 'fa-tags' },
+    ...(admin ? [{ value: 'limits' as MenuAct, label: '"Kam qoldi" chegarasi', icon: 'fa-sliders' }] : []),
+  ];
+  const runMenu = (a: MenuAct) => {
+    if (a === 'cats') setCatsOpen(true);
+    else if (a === 'limits') setLimitsOpen(true);
+    else nav(a === 'supplies' ? '/products/supply-history' : a === 'supply-new' ? '/products/supply/new' : a === 'inventory' ? '/products/inventory' : '/products/ai');
+  };
 
   const lowList = useMemo(() => products.filter(isLow), [products]);
   const groups = useMemo(() => {
@@ -79,30 +102,50 @@ export function ProductsPage() {
 
   return (
     <Page
-      title="Ombor"
-      sub={ready ? `${products.length} xil tovar${synced ? '' : ' · keshdan'}` : undefined}
-      actions={<>
-        <Link to="/products/supply-history" className="ui-btn ui-btn--ghost inv-hbtn" title="Kirim tarixi">
-          <i className="fa-solid fa-clock-rotate-left" aria-hidden="true" /><span className="inv-hbtn__label">Kirim tarixi</span>
-        </Link>
-        <Link to="/products/ai" className="ui-btn ui-btn--ghost inv-hbtn inv-hbtn--ai" title="AI orqali qo'shish (rasm yoki Excel)">
-          <i className="fa-solid fa-wand-magic-sparkles" aria-hidden="true" /><span className="inv-hbtn__label">AI</span>
-        </Link>
-        <Link to="/products/new" className="ui-btn ui-btn--primary inv-hbtn" title="Tovar qo'shish">
-          <i className="fa-solid fa-plus" aria-hidden="true" /><span className="inv-hbtn__label">Qo'shish</span>
-        </Link>
-      </>}
+      title="Ombor" titleHidden
       toolbar={<>
-        <div className="inv-searchrow">
-          <Field icon="fa-magnifying-glass" type="search" placeholder="Nom, shtrix-kod, PLU" aria-label="Tovar qidirish"
-                 value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} />
-          <IconButton icon="fa-tags" label="Kategoriyalar" className="inv-only-narrow" onClick={() => setCatsOpen(true)} />
-          {admin && <IconButton icon="fa-sliders" label='"Kam qoldi" chegarasi' className="inv-only-narrow" onClick={() => setLimitsOpen(true)} />}
+        <div className="pl-bar">
+          <div className="pl-search">
+            <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
+            <input type="search" placeholder="Nom, shtrix-kod, PLU" aria-label="Tovar qidirish"
+                   value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} />
+            <button type="button" className="pl-search__cam" onClick={() => setCamera(true)} aria-label="Kamera bilan skanerlash">
+              <i className="fa-solid fa-camera" aria-hidden="true" />
+            </button>
+          </div>
+          {desktop ? (
+            <div className="pl-bar__acts">
+              <Link to="/products/supply-history" className="ui-btn ui-btn--ghost inv-hbtn" title="Kirim: nakladnoylar va tarix">
+                <i className="fa-solid fa-truck-ramp-box" aria-hidden="true" /> Kirim
+              </Link>
+              <Link to="/products/inventory" className="ui-btn ui-btn--ghost inv-hbtn" title="Inventarizatsiya (sanash)">
+                <i className="fa-solid fa-clipboard-check" aria-hidden="true" /> Sanash
+              </Link>
+              <Link to="/products/ai" className="ui-btn ui-btn--ghost inv-hbtn" title="AI orqali qo'shish (rasm yoki Excel)">
+                <i className="fa-solid fa-wand-magic-sparkles" aria-hidden="true" /> AI
+              </Link>
+              <Link to="/products/new" className="ui-btn ui-btn--primary inv-hbtn"><i className="fa-solid fa-plus" aria-hidden="true" /> Qo'shish</Link>
+            </div>
+          ) : (
+            <>
+              <Select<MenuAct | null> bare aria-label="Ombor amallari" triggerIcon="fa-ellipsis-vertical" value={null}
+                                      options={menu} onChange={(a) => a && runMenu(a)} />
+              <Link to="/products/new" className="pl-add" aria-label="Tovar qo'shish" title="Tovar qo'shish">
+                <i className="fa-solid fa-plus" aria-hidden="true" />
+              </Link>
+            </>
+          )}
         </div>
-        <div className="inv-only-narrow">
-          <Chips ariaLabel="Filtr" scroll value={activeFilter} onChange={(v) => { if (v) setFilter(v); }}
-                 options={filters.map((f) => ({ value: f.key, label: f.label, count: f.count, tone: f.danger ? 'danger' as const : undefined }))} />
-        </div>
+        {!desktop && (
+          <div className="inv-chips" role="tablist" aria-label="Filtr">
+            {filters.map((f) => (
+              <button key={f.key} type="button" role="tab" aria-selected={activeFilter === f.key}
+                      className={`inv-chip${f.danger ? ' inv-chip--danger' : ''}`} onClick={() => setFilter(f.key)}>
+                {f.label}<span className="inv-chip__n">{f.count}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </>}
     >
       <div className="inv-layout">
@@ -134,7 +177,7 @@ export function ProductsPage() {
 
         <section className="inv-main" aria-label="Tovarlar">
           {!ready ? (
-            <div className="inv-grid">{Array.from({ length: 9 }, (_, i) => <Skeleton key={i} height={104} radius={18} />)}</div>
+            <div className="pl-list">{Array.from({ length: 10 }, (_, i) => <Skeleton key={i} height={54} radius={10} />)}</div>
           ) : !products.length ? (
             <EmptyState icon="fa-boxes-stacked" title="Omborda hali tovar yo'q"
                         text="Birinchi tovarni qo'shing yoki shtrix-kodini skanerlang"
@@ -147,31 +190,31 @@ export function ProductsPage() {
                           <i className="fa-solid fa-plus" aria-hidden="true" /> {exact} kodi bilan qo'shish</Link> : undefined} />
           ) : (
             <>
-              <ul className="inv-grid">
+              {desktop ? <ProductTable products={shown.slice(0, limit)} admin={admin} /> : (
+              <ul className="pl-list">
                 {shown.slice(0, limit).map((p) => {
                   const low = isLow(p);
                   return (
                     <li key={p.id}>
-                      <Link to={`/products/${p.id}`} className={`inv-card${low ? ' is-low' : ''}`}>
-                        <div className="inv-card__main">
-                          <div className="inv-card__name">{p.name}</div>
-                          <div className="inv-card__tags">
-                            <span className="inv-tag">{categoryOf(p)}</span>
-                            {p.short_code && <span className="inv-tag inv-tag--plu">PLU {p.short_code}</span>}
-                            {!p.barcode && !p.short_code && <span className="inv-tag inv-tag--warn">Kodsiz</span>}
-                          </div>
-                          <div className="inv-card__price">{money(p.price_out)}</div>
-                        </div>
-                        <div className="inv-card__stock">
-                          <div className="inv-card__qty">{qty(p.quantity)}</div>
-                          <div className="inv-card__unit">{UNIT_SHORT[p.unit_type] ?? p.unit_type}</div>
-                          {low && <div className="inv-card__low">{p.quantity <= 0 ? 'Tugagan' : 'Kam qoldi'}</div>}
-                        </div>
+                      <Link to={`/products/${p.id}`} className={`pl-row${low ? ' is-low' : ''}${p.quantity <= 0 ? ' is-out' : ''}`}>
+                        <span className="pl-row__main">
+                          <span className="pl-row__name" translate="no">{p.name}</span>
+                          <span className="pl-row__meta">
+                            <b>{money(p.price_out, false)}</b>
+                            {p.short_code && <span className="pl-row__plu">PLU {p.short_code}</span>}
+                            {!p.barcode && !p.short_code && <span className="pl-row__warn">kodsiz</span>}
+                            <span className="pl-row__cat">{categoryOf(p)}</span>
+                          </span>
+                        </span>
+                        <span className="pl-row__stock">
+                          <b>{qty(p.quantity)}</b><small>{UNIT_SHORT[p.unit_type] ?? p.unit_type}</small>
+                        </span>
                       </Link>
                     </li>
                   );
                 })}
               </ul>
+              )}
               {shown.length > limit && (
                 <div className="inv-more">
                   <Button variant="ghost" onClick={() => setLimit((l) => l + PAGE * 2)}>
@@ -189,6 +232,7 @@ export function ProductsPage() {
       <Modal open={limitsOpen} onClose={() => setLimitsOpen(false)} title='"Kam qoldi" chegarasi'>
         <LimitsPanel products={products} onSaved={refresh} />
       </Modal>
+      <CameraScanner open={camera} onClose={() => setCamera(false)} onScan={onCamera} />
     </Page>
   );
 }

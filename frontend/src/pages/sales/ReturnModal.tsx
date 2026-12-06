@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { hasKeyboard } from '@/lib/device';
 import { cleanNumInput, money, parseNum, qty as fmtQty } from '@/lib/format';
 import { isWeight, UNIT_SHORT } from '@/lib/products';
-import { Button, Chips, Field, Modal, useToast } from '@/components/ui';
+import { Button, Field, Modal, useToast } from '@/components/ui';
 import type { Sale, SaleItem } from './types';
 
 const REASONS = ['Sifatsiz / buzuq', "Mijoz fikrini o'zgartirdi", 'Xato urilgan', 'Muddati o\'tgan'];
@@ -31,12 +32,17 @@ export function ReturnModal({ sale, item, onClose, onDone }: { sale: Sale; item:
     if (!valid) { toast.show(n > item.quantity ? `Ko'pi bilan ${fmtQty(item.quantity)} ${unit}` : 'Miqdorni to\'g\'ri yozing', 'error'); return; }
     setBusy(true);
     try {
-      const r = await api<{ refund_amount: number }>(`/api/sales/${sale.id}/return`, 'POST', {
+      const r = await api<{ refund_amount: number; cash_refund?: number }>(`/api/sales/${sale.id}/return`, 'POST', {
         product_id: item.product_id, quantity: n, reason: reason.trim() || null,
       });
-      toast.show(sale.payment_method === 'nasiya'
-        ? `Qaytarildi. Mijoz qarzi ${money(r.refund_amount)}ga kamaydi`
-        : `Qaytarildi. Mijozga ${money(r.refund_amount)} qaytaring`, 'success');
+      // Nasiya: avval qarz kamayadi, qarzdan oshgan qismi (oldindan to'langan pul) — naqd qaytariladi
+      const cash = Math.round(r.cash_refund ?? r.refund_amount);
+      const fromDebt = Math.round(r.refund_amount) - cash;
+      const parts = [
+        fromDebt > 0 ? `mijoz qarzi ${money(fromDebt)}ga kamaydi` : '',
+        cash > 0 ? `mijozga ${money(cash)} qaytaring` : '',
+      ].filter(Boolean);
+      toast.show(`Qaytarildi${parts.length ? ': ' + parts.join(', ') : ''}`, 'success');
       onDone(); onClose();
     } catch (e) { toast.show(e instanceof ApiError ? e.message : 'Qaytarilmadi', 'error'); }
     finally { setBusy(false); }
@@ -53,14 +59,14 @@ export function ReturnModal({ sale, item, onClose, onDone }: { sale: Sale; item:
           <span>Chekda: {fmtQty(item.quantity)} {unit} × {money(unitPaid)}</span>
         </div>
         {weight ? (
-          <Field label={`Qaytariladigan miqdor (${unit})`} inputMode="decimal" value={val} autoFocus className="sl-ret__input"
+          <Field label={`Qaytariladigan miqdor (${unit})`} inputMode="decimal" value={val} autoFocus={hasKeyboard()} className="sl-ret__input"
                  onChange={(e) => setVal(cleanNumInput(e.target.value))} />
         ) : (
           <div className="ui-field">
             <span className="ui-field__label">Nechta qaytariladi</span>
             <div className="sl-stepper">
               <button type="button" onClick={() => step(-1)} disabled={n <= 1} aria-label="Kamaytirish">−</button>
-              <input inputMode="numeric" value={val} aria-label="Miqdor" autoFocus
+              <input inputMode="numeric" value={val} aria-label="Miqdor" autoFocus={hasKeyboard()}
                      onChange={(e) => setVal(cleanNumInput(e.target.value, false))} />
               <button type="button" onClick={() => step(1)} disabled={n >= item.quantity} aria-label="Ko'paytirish">+</button>
               <button type="button" className="sl-stepper__all" onClick={() => setVal(String(item.quantity))}>Hammasi ({fmtQty(item.quantity)})</button>
@@ -68,8 +74,12 @@ export function ReturnModal({ sale, item, onClose, onDone }: { sale: Sale; item:
           </div>
         )}
         <div className="ui-field">
-          <Chips label="Sabab" toggle value={REASONS.includes(reason) ? reason : null} onChange={(v) => setReason(v ?? '')}
-                 options={REASONS.map((r) => ({ value: r, label: r }))} />
+          <span className="ui-field__label">Sabab</span>
+          <div className="sl-reasons">
+            {REASONS.map((r) => (
+              <button key={r} type="button" className="sl-reason" aria-pressed={reason === r} onClick={() => setReason(reason === r ? '' : r)}>{r}</button>
+            ))}
+          </div>
           <Field placeholder="Yoki o'zingiz yozing (ixtiyoriy)" value={REASONS.includes(reason) ? '' : reason}
                  onChange={(e) => setReason(e.target.value)} maxLength={200} aria-label="Boshqa sabab" />
         </div>

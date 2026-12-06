@@ -4,7 +4,7 @@ const nf = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
 
 /** 12500 → "12 500 so'm" */
 export function money(v: number | null | undefined, withUnit = true): string {
-  const s = nf.format(Math.round(v ?? 0)).replace(/ /g, ' ');
+  const s = nf.format(Math.round(v ?? 0)).replace(/\u00a0/g, ' ');
   return withUnit ? `${s} so'm` : s;
 }
 
@@ -37,7 +37,7 @@ export const PAYMENT_LABEL: Record<string, string> = {
 /** Foydalanuvchi yozgan sonni o'qish: "12 500", "1,5" → 12500, 1.5. Bo'sh/xato → NaN */
 export function parseNum(s: string | number | null | undefined): number {
   if (typeof s === 'number') return s;
-  const t = String(s ?? '').replace(/[\s ]/g, '').replace(',', '.');
+  const t = String(s ?? '').replace(/[\s\u00a0]/g, '').replace(',', '.');
   if (!t) return NaN;
   return /^-?\d*\.?\d+$/.test(t) || /^-?\d+\.$/.test(t) ? Number(t) : NaN;
 }

@@ -18,8 +18,11 @@ from typing import Optional
 from datetime import datetime, timezone
 from pydantic import BaseModel, Field
 
-from app import models, crud, schemas
-from app.database import get_db
+from app.audit import audit, audit_commit, fmt_money, fmt_qty
+from app import models, crud, schemas, cashbook
+from app.money import som
+from app.database import get_db, lock_store
+from app.timezone_utils import now_tashkent
 from app.dependencies import get_current_employee
 
 router = APIRouter(tags=["Suppliers"])
@@ -48,9 +51,9 @@ def _fmt(s: models.Supplier) -> dict:
         "phone":          s.phone,
         "address":        s.address,
         "notes":          s.notes,
-        "current_debt":   round(s.current_debt   or 0, 2),
-        "total_supplied": round(s.total_supplied or 0, 2),
-        "total_paid":     round(s.total_paid     or 0, 2),
+        "current_debt":   som(s.current_debt   or 0),
+        "total_supplied": som(s.total_supplied or 0),
+        "total_paid":     som(s.total_paid     or 0),
         "is_active":      s.is_active,
         "created_at":     s.created_at.isoformat() if s.created_at else None,
     }
@@ -84,9 +87,19 @@ def pay_supplier(
         raise HTTPException(400, "To'lov usuli: naqd yoki plastik")
     _get_or_404(db, data.supplier_id, employee.store_id)
     try:
-        crud.create_supplier_payment(db, data, employee.id)
+        shift_id = None
+        if data.from_cash:
+            if m != "naqd":
+                raise ValueError("Kassadan faqat naqd to'lanadi")
+            lock_store(db, employee.store_id)
+            shift_id = cashbook.cash_shift_for_payment(db, employee, som(data.amount)).id
+        crud.create_supplier_payment(db, data, employee.id, shift_id=shift_id)
     except ValueError as e:
         raise HTTPException(400, str(e))
+    sup = crud.get_supplier(db, data.supplier_id)
+    audit_commit(db, employee, "supplier.pay",
+                 f"{sup.name}: {fmt_money(data.amount)} so'm to'landi ({'kassadan' if shift_id else m})",
+                 entity="supplier", entity_id=sup.id)
 
     s = crud.get_supplier(db, data.supplier_id)
     return {"status": "success", "message": "To'lov saqlandi", "new_debt": s.current_debt}
@@ -104,6 +117,7 @@ def receive_goods(
     ✅ Faqat admin.
     """
     _require_admin(employee, "Qarzni qo'lda yozish")
+    lock_store(db, employee.store_id)
     s = _get_or_404(db, data.supplier_id, employee.store_id)
 
     # SupplierPayment ga [KIRIM] sifatida yozamiz
@@ -111,13 +125,15 @@ def receive_goods(
         supplier_id    = data.supplier_id,
         amount         = data.amount,
         payment_method = models.PaymentMethod.naqd,
-        payment_date   = datetime.now(timezone.utc).replace(tzinfo=None),
+        payment_date   = now_tashkent(),
         paid_by        = employee.id,
         comment        = f"[KIRIM] {data.notes or 'Tovar qabul qilindi'}".strip(),
     )
     db.add(payment)
-    s.current_debt   = round(s.current_debt   + data.amount, 2)
-    s.total_supplied = round(s.total_supplied + data.amount, 2)
+    audit(db, employee, "supplier.debt", f"{s.name}: qarz qo'lda +{fmt_money(data.amount)} so'm" + (f" — {data.notes}" if data.notes else ""),
+          entity="supplier", entity_id=s.id)
+    s.current_debt   = som(s.current_debt   + data.amount)
+    s.total_supplied = som(s.total_supplied + data.amount)
     db.commit()
 
     return {"status": "success", "message": "Kirim qayd etildi", "new_debt": s.current_debt}
@@ -241,14 +257,16 @@ def get_supplier_history(
             "id":     p.id,
             "type":   "supply" if is_supply else "payment",
             "amount": p.amount,
-            "date":   p.payment_date.isoformat() if p.payment_date else datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
+            "date":   p.payment_date.isoformat() if p.payment_date else now_tashkent().isoformat(),
             "note":   comment.replace("[KIRIM]", "").strip() or ("Tovar kirim" if is_supply else "To'lov"),
             "method": method,
         })
 
     # 2. SupplyBatch (mahsulot kirimi — products/supply_batches orqali)
+    # Hujjat (nakladnoy) orqali kelgan tovarlar — hujjat sifatida bitta qatorda (pastda)
     batches = db.query(models.SupplyBatch).filter(
-        models.SupplyBatch.supplier_id == supplier_id
+        models.SupplyBatch.supplier_id == supplier_id,
+        models.SupplyBatch.doc_id.is_(None),
     ).order_by(desc(models.SupplyBatch.created_at)).all()
 
     for b in batches:
@@ -258,13 +276,29 @@ def get_supplier_history(
             "type":     "supply",
             "amount":   b.total_cost,
             "quantity": b.quantity_received,
-            "date":     b.created_at.isoformat() if b.created_at else datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
+            "date":     b.created_at.isoformat() if b.created_at else now_tashkent().isoformat(),
             "note":     f"{b.quantity_received} dona × {price_str} so'm",
             "method":   "",
             "product_name": b.product.name if b.product else None,
             "unit_type":    (b.product.unit_type.value if b.product and hasattr(b.product.unit_type, "value") else "dona"),
             "unit_price":   b.supply_price,
             "is_paid":      b.is_paid,
+        })
+
+    # 3. Kirim hujjatlari va ta'minotchiga qaytarishlar
+    docs = db.query(models.SupplyDoc).filter(models.SupplyDoc.supplier_id == supplier_id).all()
+    for d in docs:
+        names = ", ".join(i.product_name for i in d.items[:3]) + ("…" if len(d.items) > 3 else "")
+        history.append({
+            "id":       d.id,
+            "type":     "supply" if d.kind == "in" else "return",
+            "amount":   d.total_amount,
+            "date":     d.created_at.isoformat() if d.created_at else now_tashkent().isoformat(),
+            "note":     (f"Nakladnoy {d.doc_number}: " if d.doc_number else f"Kirim #{d.id}: " if d.kind == "in"
+                         else f"Qaytarish #{d.id}: ") + names,
+            "method":   "",
+            "is_paid":  d.debt_amount <= 0 if d.kind == "in" else True,
+            "doc_id":   d.id,
         })
 
     history.sort(key=lambda x: x["date"], reverse=True)

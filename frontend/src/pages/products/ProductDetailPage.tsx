@@ -3,12 +3,14 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '@/lib/api';
 import { isAdmin } from '@/lib/auth';
 import { dateTime, money, parseNum, qty as fmtQty } from '@/lib/format';
-import { categoryOf, isLow, UNIT_SHORT, type Product, type Unit } from '@/lib/products';
+import { categoryOf, isLow, isWeight, UNIT_SHORT, type Product, type Unit } from '@/lib/products';
 import { useProducts } from '@/lib/useProducts';
+import { hasKeyboard } from '@/lib/device';
 import { useScanner } from '@/lib/useScanner';
-import { Badge, Button, EmptyState, Field, IconButton, Modal, Page, Skeleton, useConfirm, useToast, NumField, Segmented, Select } from '@/components/ui';
+import { Badge, Button, EmptyState, Field, IconButton, Modal, Page, Select, Skeleton, useConfirm, useToast } from '@/components/ui';
 import { SUPPLY_TYPE, useCategories, useSuppliers, type SupplyRow } from './data';
-import { BarcodeField, CategorySelect, Margin, QtyInput, UnitPills } from './fields';
+import { BarcodeField, CategorySelect, Margin, NumField, QtyInput, UnitPills } from './fields';
+import { LabelModal } from './LabelModal';
 import './products.css';
 
 // Qiymatlar backend'dagi AdjustmentReason bilan bir xil
@@ -75,6 +77,7 @@ export function ProductDetailPage() {
   const [formErr, setFormErr] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [adjOpen, setAdjOpen] = useState(false);
+  const [labelOpen, setLabelOpen] = useState(false);   // yorliq (stiker) oynasi — hooklar erta qaytishdan OLDIN
 
   const base = useMemo(() => p && ({
     name: p.name, barcode: p.barcode ?? '', plu: p.short_code ?? '', cat: p.category_id, unit: p.unit_type,
@@ -197,15 +200,18 @@ export function ProductDetailPage() {
   return (
     <Page title={p.name} back={() => nav('/products')}
           sub={<>{categoryOf(p)}{p.barcode && <> · <span className="pf-mono">{p.barcode}</span></>}{p.short_code && <> · PLU {p.short_code}</>}</>}
-          actions={admin ? <IconButton icon="fa-trash-can" label="Tovarni o'chirish" className="inv-danger-icon" onClick={remove} /> : undefined}>
+          actions={admin ? <>
+            <IconButton icon="fa-tag" label="Yorliq (shtrix-kod) chop etish" className="pd-label-btn" onClick={() => setLabelOpen(true)} />
+            <IconButton icon="fa-trash-can" label="Tovarni o'chirish" className="inv-danger-icon" onClick={remove} />
+          </> : undefined}>
+      {/* Telefonda bitta qator: qoldiq · sotuv · kelish · chegara */}
       <div className="pd-stats">
         <div className={`pd-stat pd-stat--stock${low ? ' is-low' : ''}`}>
-          <span>Omborda</span><b>{fmtQty(p.quantity)} <small>{unit}</small></b>
-          {low && <em>{p.quantity <= 0 ? 'Tugagan' : 'Kam qoldi'}</em>}
+          <span>{low ? (p.quantity <= 0 ? 'Tugagan' : 'Kam qoldi') : 'Omborda'}</span><b>{fmtQty(p.quantity)} <small>{unit}</small></b>
         </div>
-        <div className="pd-stat"><span>Sotuv narxi</span><b className="tone-primary">{money(p.price_out)}</b></div>
-        <div className="pd-stat"><span>Kelish narxi</span><b>{money(p.price_in)}</b></div>
-        <div className="pd-stat"><span>"Kam qoldi" chegarasi</span><b>{fmtQty(p.min_stock_limit ?? 0)} <small>{unit}</small></b></div>
+        <div className="pd-stat"><span>Sotuv</span><b className="tone-primary">{money(p.price_out, false)}</b></div>
+        <div className="pd-stat"><span>Kelish</span><b>{money(p.price_in, false)}</b></div>
+        <div className="pd-stat"><span>Chegara</span><b>{fmtQty(p.min_stock_limit ?? 0)} <small>{unit}</small></b></div>
       </div>
 
       <div className="pd-layout">
@@ -214,8 +220,8 @@ export function ProductDetailPage() {
           <form className="pf-card pd-receive" onSubmit={(e) => { e.preventDefault(); receive(); }} noValidate>
             <div className="pf-card__head"><span><i className="fa-solid fa-truck-ramp-box" aria-hidden="true" /> Tovar qabul qilish (kirim)</span></div>
             <QtyInput key={`${p.id}-${inKey}`} label={`Kelgan miqdor (${unit})`} value={inQty} onValue={setInQty} unit={p.unit_type} />
-            <div className="pf-grid2">
-              <NumField label="Kelish narxi (1 ta)" isMoney placeholder="0" value={inPrice} onValue={setInPrice} />
+            <div className="pf-pair">
+              <NumField label="Kelish narxi" isMoney placeholder="0" value={inPrice} onValue={setInPrice} />
               <NumField label="Sotuv narxi" isMoney value={inPriceOut} onValue={setInPriceOut} disabled={!admin}
                         hint={!admin ? "Narxni faqat admin o'zgartiradi" : undefined} />
             </div>
@@ -224,16 +230,22 @@ export function ProductDetailPage() {
             )}
             {suppliers.length > 0 && (
               <div className="pf-grid2">
-                <Select id="pd-sup" label="Ta'minotchi" icon="fa-truck" value={supplier} clearable placeholder="Tanlanmagan"
+                <Select<number | null> id="pd-sup" label="Ta'minotchi" value={supplier} placeholder="Tanlanmagan"
                         onChange={(v) => { setSupplier(v); if (!v) setPaid(true); }}
-                        options={suppliers.map((s) => ({ value: s.id, label: s.name, hint: s.current_debt ? `qarz: ${money(s.current_debt)}` : undefined }))} />
+                        options={[{ value: null, label: 'Tanlanmagan' },
+                          ...suppliers.map((s) => ({ value: s.id, label: s.name, hint: (s.current_debt ?? 0) > 0 ? `qarz ${money(s.current_debt, false)}` : undefined }))]} />
                 {supplier && (
-                  <Segmented label="To'lov" value={paid ? 'paid' : 'debt'} onChange={(v) => setPaid(v === 'paid')}
-                             options={[{ value: 'paid', label: "To'landi" }, { value: 'debt', label: 'Qarzga', tone: 'danger' }]} />
+                  <div className="ui-field">
+                    <span className="ui-field__label">To'lov</span>
+                    <div className="pf-seg" role="radiogroup" aria-label="To'lov">
+                      <button type="button" role="radio" aria-checked={paid} onClick={() => setPaid(true)}>To'landi</button>
+                      <button type="button" role="radio" aria-checked={!paid} onClick={() => setPaid(false)}>Qarzga</button>
+                    </div>
+                  </div>
                 )}
               </div>
             )}
-            <Button type="submit" size="lg" block variant="success" icon="fa-plus" loading={inBusy}>Kirim qilish</Button>
+            <Button type="submit" size="lg" block variant="primary" icon="fa-plus" loading={inBusy}>Kirim qilish</Button>
           </form>
 
           {/* TARIX */}
@@ -270,13 +282,22 @@ export function ProductDetailPage() {
             <Field label="Nomi" required value={form.name} error={formErr.name} onChange={(e) => set('name', e.target.value)} maxLength={120} />
             <BarcodeField value={form.barcode} onChange={(v) => set('barcode', v)}
                           error={formErr.barcode || (bcOwner ? `Band: ${bcOwner.name}` : null)} />
+            {admin && isWeight(p.unit_type) ? (
+              <button type="button" className="pd-genbc" onClick={() => setLabelOpen(true)}>
+                <i className="fa-solid fa-scale-balanced" aria-hidden="true" /> Qadoq yorlig'i (vazn va narx bilan) chop etish
+              </button>
+            ) : admin && !p.barcode && !form.barcode && (
+              <button type="button" className="pd-genbc" onClick={() => setLabelOpen(true)}>
+                <i className="fa-solid fa-wand-magic-sparkles" aria-hidden="true" /> Shtrix-kod yaratish va yorliq chop etish
+              </button>
+            )}
             <div className="pf-grid2">
               <NumField label="PLU kod" decimals={false} placeholder="Yo'q" value={form.plu} onValue={(v) => set('plu', v)}
                         error={formErr.plu || (pluOwner ? `Band: ${pluOwner.name}` : null)} maxLength={6} />
               <CategorySelect value={form.cat} onChange={(v) => set('cat', v)} categories={categories} onCreated={reloadCats} />
             </div>
             <UnitPills value={form.unit} onChange={(u) => set('unit', u)} />
-            <div className="pf-grid2">
+            <div className="pf-pair">
               <NumField label="Kelish narxi" isMoney value={form.pin} onValue={(v) => set('pin', v)} error={formErr.pin} disabled={!admin} />
               <NumField label="Sotuv narxi" required isMoney value={form.pout} onValue={(v) => set('pout', v)} error={formErr.pout} disabled={!admin} />
             </div>
@@ -299,6 +320,8 @@ export function ProductDetailPage() {
         </div>
       </div>
 
+      <LabelModal open={labelOpen} product={p} onClose={() => setLabelOpen(false)}
+                  onChanged={(np) => { afterChange(np); setForm((f) => ({ ...f, barcode: np.barcode ?? '', plu: np.short_code ?? '' })); }} />
       <AdjustModal open={adjOpen} onClose={() => setAdjOpen(false)} product={p} onDone={() => afterChange()} />
     </Page>
   );
@@ -336,7 +359,7 @@ function AdjustModal({ open, onClose, product, onDone }: { open: boolean; onClos
       <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="pf-form" noValidate>
         <button type="submit" className="sr-only" tabIndex={-1} aria-hidden="true" />
         <p className="pf-help">Hozir tizimda: <b>{fmtQty(product.quantity)} {unit}</b></p>
-        <NumField label={`Haqiqiy qoldiq (${unit})`} value={val} onValue={setVal} autoFocus className="pf-big"
+        <NumField label={`Haqiqiy qoldiq (${unit})`} value={val} onValue={setVal} autoFocus={hasKeyboard()} className="pf-big"
                   decimals={product.unit_type !== 'dona' && product.unit_type !== 'blok'} />
         {Number.isFinite(diff) && diff !== 0 && (
           <div className={`pd-diff ${diff > 0 ? 'is-plus' : 'is-minus'}`}>
@@ -344,7 +367,7 @@ function AdjustModal({ open, onClose, product, onDone }: { open: boolean; onClos
             {product.price_in > 0 && <> ({diff > 0 ? '+' : '−'}{money(Math.abs(diff) * product.price_in)} kelish narxida)</>}
           </div>
         )}
-        <Select id="adj-reason" label="Sabab" value={reason} onChange={(v) => setReason(v ?? ADJUST_REASONS[0].value)} options={ADJUST_REASONS} />
+        <Select id="adj-reason" label="Sabab" value={reason} onChange={setReason} options={ADJUST_REASONS} />
         <Field label="Izoh" placeholder="Ixtiyoriy" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={200} />
       </form>
     </Modal>

@@ -23,7 +23,7 @@ export function SuperStores() {
   const [q, setQ] = useState('');
   const [f, setF] = useState<F>('all');
   const [openId, setOpenId] = useState<number | null>(null);
-  const all = list.data ?? [];
+  const all = useMemo(() => list.data ?? [], [list.data]);
   const cnt = (k: F) => all.filter((s) => state(s).key === k).length;
   const rows = useMemo(() => all
     .filter((s) => f === 'all' || state(s).key === f)

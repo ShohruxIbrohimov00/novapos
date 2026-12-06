@@ -190,11 +190,11 @@ def test_supply_history_bad_date(owner):
     assert owner.get("/api/products/supply-history", params={"start_date": "20-01-2025"}).status_code == 400
 
 
-def test_cashier_can_receive_goods(owner, cashier):
+def test_cashier_cannot_receive_goods(owner, cashier):
+    """Kirim faqat admin uchun."""
     p = owner.product(quantity=1)
     r = cashier.post("/api/products/supply_batches", {"product_id": p["id"], "quantity_received": 4, "supply_price": 900})
-    assert r.status_code == 200
-    assert r.json()["new_quantity"] == 5
+    assert r.status_code == 403
 
 
 def test_cashier_cannot_change_price_on_supply(owner, cashier):

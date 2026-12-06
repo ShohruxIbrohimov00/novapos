@@ -8,11 +8,12 @@ interface Props {
   /** Aniq kod (PLU/shtrix-kod) topilmasa — serverdan qidirish */
   onCode: (code: string) => void;
   onCamera: () => void;
+  placeholder?: string;
 }
 export interface SearchHandle { focus: () => void }
 
 /** Nom, PLU yoki shtrix-kod bo'yicha qidiruv. Enter — aniq kod yoki birinchi natija. */
-export const ProductSearch = forwardRef<SearchHandle, Props>(function ProductSearch({ products, onPick, onCode, onCamera }, ref) {
+export const ProductSearch = forwardRef<SearchHandle, Props>(function ProductSearch({ products, onPick, onCode, onCamera, placeholder = 'Nom, PLU yoki shtrix-kod  (F2)' }, ref) {
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -47,7 +48,7 @@ export const ProductSearch = forwardRef<SearchHandle, Props>(function ProductSea
     <div className="pos-search">
       <div className="pos-search__box">
         <i className="fa-solid fa-magnifying-glass pos-search__icon" aria-hidden="true" />
-        <input ref={input} className="pos-search__input" type="search" value={q} placeholder="Nom, PLU yoki shtrix-kod  (F2)"
+        <input ref={input} className="pos-search__input" type="search" value={q} placeholder={placeholder}
                aria-label="Mahsulot qidirish" autoComplete="off" role="combobox" aria-expanded={results.length > 0}
                aria-controls="pos-search-list" aria-activedescendant={results[active] ? `ps-${results[active].id}` : undefined}
                onChange={(e) => { setQ(e.target.value); setActive(0); }} onKeyDown={onKeyDown} />
@@ -61,7 +62,7 @@ export const ProductSearch = forwardRef<SearchHandle, Props>(function ProductSea
             <li key={p.id} id={`ps-${p.id}`} role="option" aria-selected={i === active}
                 className={`pos-search__item${i === active ? ' is-active' : ''}${p.quantity <= 0 ? ' is-out' : ''}`}
                 onMouseDown={(e) => { e.preventDefault(); pick(p); }} onMouseEnter={() => setActive(i)}>
-              <span className="pos-search__name">{p.name}</span>
+              <span className="pos-search__name" translate="no">{p.name}</span>
               <span className="pos-search__meta">{qty(p.quantity)} {UNIT_SHORT[p.unit_type]}</span>
               <span className="pos-search__price">{money(p.price_out, false)}</span>
             </li>
