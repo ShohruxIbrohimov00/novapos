@@ -92,6 +92,13 @@ async def get_current_employee(
     # ✅ Parol o'zgargan / "hamma qurilmadan chiqish" — eski token bekor
     if int(payload.get("tv", 0)) != int(employee.token_version or 0):
         raise HTTPException(401, "Sessiya tugagan. Qaytadan kiring.", headers={"WWW-Authenticate": "Bearer"})
+    # ✅ Shu qurilma "Boshqa qurilmalardan chiqish" ro'yxatidan chiqarilgan bo'lsa — token bekor
+    sid = payload.get("sid")
+    if sid:
+        from app import sessions
+        if not sessions.check_and_touch(db, employee, str(sid)):
+            raise HTTPException(401, "Sessiya tugagan. Qaytadan kiring.", headers={"WWW-Authenticate": "Bearer"})
+    request.state.sid = str(sid) if sid else None
 
     _check_store_subscription(employee, request.url.path)
 
@@ -186,11 +193,12 @@ def decode_ws_token(token: str, expected_store_id: int) -> dict:
         "full_name":   full_name,
         "role":        role,
         "tv":          int(payload.get("tv", 0)),
+        "sid":         payload.get("sid"),
     }
 
 
 # ─── JWT yaratish (auth.py da ishlatiladi) ───────────────────
-def create_access_token(employee: models.Employee, store_id: int) -> str:
+def create_access_token(employee: models.Employee, store_id: int, sid: str | None = None) -> str:
     from datetime import timedelta
     from jose import jwt as _jwt
 
@@ -203,4 +211,6 @@ def create_access_token(employee: models.Employee, store_id: int) -> str:
         "tv":        int(employee.token_version or 0),   # sessiya versiyasi
         "exp":       expire,
     }
+    if sid:
+        data["sid"] = sid                                # qurilma sessiyasi (app/sessions.py)
     return _jwt.encode(data, SECRET_KEY, algorithm=ALGORITHM)

@@ -10,7 +10,7 @@ Tuzatilgan:
   ✅ Barcha boshqa logika — o'zgarmagan (yaxshi edi)
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
 from datetime import datetime, timezone
@@ -429,6 +429,7 @@ def delete_store(
 @router.post("/login-as-store/{store_id}")
 def login_as_store(
     store_id: int,
+    request:  Request,
     db:       Session         = Depends(get_db),
     admin:    models.Employee = Depends(verify_super_admin),
 ):
@@ -443,7 +444,7 @@ def login_as_store(
     # ✅ Kirish javobi bilan bir xil shakl (user_info) — avval "employee" qaytarilardi va
     # kassa do'kon ID'sisiz qolardi
     from app.api.auth import _make_token_response
-    resp = _make_token_response(target)
+    resp = _make_token_response(target, request, label="SuperAdmin (support)")
     resp["user_info"]["full_name"] = f"SUPPORT: {target.full_name}"
     resp["user_info"]["impersonated"] = True
     logger.warning(f"[IMPERSONATE] Admin #{admin.id} → Store #{store_id} '{target.username}'")

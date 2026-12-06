@@ -10,6 +10,7 @@ Tuzatilgan:
 """
 
 import os
+from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Body, Request
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
@@ -19,6 +20,7 @@ from app import models, crud
 from app.database import get_db
 from app.timezone_utils import now_tashkent
 from app.dependencies import get_current_employee, create_access_token
+from app import sessions
 from app.rate_limiter import limiter, login_limit, pin_limit, api_limit, reg_limit
 from app import security
 from app.audit import audit
@@ -58,11 +60,14 @@ def _check_subscription(store: models.Store) -> None:
         })
 
 
-def _make_token_response(employee: models.Employee) -> dict:
-    """Token + user_info response yasash"""
+def _make_token_response(employee: models.Employee, request: Request | None = None, label: str | None = None) -> dict:
+    """Token + user_info response yasash. Har chaqiruv — yangi qurilma sessiyasi (app/sessions.py)."""
+    from sqlalchemy.orm import object_session
     store    = employee.store
     role_val = employee.role.value if hasattr(employee.role, "value") else str(employee.role)
-    token    = create_access_token(employee, employee.store_id)
+    db       = object_session(employee)
+    sid      = sessions.create_session(db, employee, request, label) if db is not None else None
+    token    = create_access_token(employee, employee.store_id, sid)
 
     return {
         "access_token": token,
@@ -153,7 +158,7 @@ async def register_store(
         db.refresh(store)
         employee.store = store
 
-        resp = _make_token_response(employee)
+        resp = _make_token_response(employee, request)
         resp["message"] = "Do'kon yaratildi! 30 kunlik sinov davri berildi."
         resp["user_info"]["trial_ends"] = store.subscription_expires_at.isoformat()
         return resp
@@ -202,7 +207,7 @@ async def login(
     # ✅ Obuna tugagan bo'lsa ham kirishga ruxsat beriladi — aks holda do'kon
     # egasi Sozlamalar sahifasiga kirib to'lov chekini yubora olmaydi.
     # Boshqa barcha API so'rovlari dependencies._check_store_subscription da 402 qaytaradi.
-    return _make_token_response(employee)
+    return _make_token_response(employee, request)
 
 
 @router.post("/login-pin")
@@ -239,7 +244,7 @@ async def login_pin(
     # ✅ Obuna tugagan bo'lsa ham kirishga ruxsat beriladi — aks holda do'kon
     # egasi Sozlamalar sahifasiga kirib to'lov chekini yubora olmaydi.
     # Boshqa barcha API so'rovlari dependencies._check_store_subscription da 402 qaytaradi.
-    return _make_token_response(employee)
+    return _make_token_response(employee, request)
 
 
 @router.get("/me")
@@ -289,7 +294,7 @@ async def change_password(
     audit(db, employee, "auth.password", f"{employee.full_name}: parol o'zgartirildi", entity="employee", entity_id=employee.id,
           ip=security.client_ip(request))
     db.commit()
-    return {"message": "Parol o'zgartirildi. Boshqa qurilmalardan chiqildi.", **_make_token_response(employee)}
+    return {"message": "Parol o'zgartirildi. Boshqa qurilmalardan chiqildi.", **_make_token_response(employee, request)}
 
 
 @router.post("/change-pin")
@@ -310,7 +315,7 @@ async def change_pin(
     audit(db, employee, "auth.password", f"{employee.full_name}: PIN o'zgartirildi", entity="employee", entity_id=employee.id,
           ip=security.client_ip(request))
     db.commit()
-    return {"message": "PIN kod o'zgartirildi. Boshqa qurilmalardan chiqildi.", **_make_token_response(employee)}
+    return {"message": "PIN kod o'zgartirildi. Boshqa qurilmalardan chiqildi.", **_make_token_response(employee, request)}
 
 
 @router.post("/logout-all")
@@ -324,4 +329,64 @@ async def logout_all(
     audit(db, employee, "auth.logout_all", f"{employee.full_name}: hamma qurilmalardan chiqdi", entity="employee", entity_id=employee.id,
           ip=security.client_ip(request))
     db.commit()
-    return {"message": "Boshqa barcha qurilmalardan chiqildi", **_make_token_response(employee)}
+    return {"message": "Boshqa barcha qurilmalardan chiqildi", **_make_token_response(employee, request)}
+
+# ─── Faol qurilmalar ──────────────────────────────────────────
+
+@router.get("/sessions")
+async def list_sessions(
+    request:  Request,
+    db:       Session         = Depends(get_db),
+    employee: models.Employee = Depends(get_current_employee),
+):
+    """Shu hisobga kirilgan faol qurilmalar (shu qurilma birinchi)."""
+    current = getattr(request.state, "sid", None)
+    rows = [{
+        "id":           s.id,
+        "device":       sessions.describe_device(s.user_agent),
+        "label":        s.label,
+        "ip":           s.ip,
+        "created_at":   s.created_at.isoformat() if s.created_at else None,
+        "last_seen_at": s.last_seen_at.isoformat() if s.last_seen_at else None,
+        "current":      s.id == current,
+    } for s in sessions.active_sessions(db, employee)]
+    rows.sort(key=lambda r: not r["current"])
+    return {"sessions": rows, "current_known": current is not None}
+
+
+@router.post("/sessions/revoke")
+async def revoke_sessions_selected(
+    request:     Request,
+    password:    str               = Body(...),
+    session_ids: Optional[List[str]] = Body(None),
+    db:          Session           = Depends(get_db),
+    employee:    models.Employee   = Depends(get_current_employee),
+):
+    """Tanlangan qurilmalardan chiqarish (session_ids bo'sh/None — shu qurilmadan boshqa hammasi).
+    Login paroli bilan tasdiqlanadi. Shu qurilmaga tegilmaydi."""
+    security.ensure_not_locked(employee)
+    if not crud.verify_password(password, employee.hashed_password):
+        security.register_failure(db, employee)
+        raise HTTPException(400, "Parol noto'g'ri")
+    security.register_success(db, employee)
+    current = getattr(request.state, "sid", None)
+    ids = None if not session_ids else [str(i) for i in session_ids][:200]
+    n = sessions.revoke(db, employee.id, ids, keep=current)
+    audit(db, employee, "auth.logout_devices", f"{employee.full_name}: {n} ta qurilmadan chiqarildi",
+          entity="employee", entity_id=employee.id, ip=security.client_ip(request))
+    db.commit()
+    return {"message": f"{n} ta qurilmadan chiqarildi" if n else "Chiqariladigan qurilma topilmadi", "revoked": n}
+
+
+@router.post("/logout")
+async def logout_current(
+    request:  Request,
+    db:       Session         = Depends(get_db),
+    employee: models.Employee = Depends(get_current_employee),
+):
+    """Shu qurilmadan chiqish — sessiya ro'yxatdan o'chadi (token ham bekor)."""
+    current = getattr(request.state, "sid", None)
+    if current:
+        sessions.revoke(db, employee.id, [current])
+        db.commit()
+    return {"message": "Chiqildi"}

@@ -436,4 +436,13 @@ export const RU: Record<string, string> = {
   "«Ilovani o'rnatish» yoki «Bosh ekranga qo'shish» ni tanlang.": "Выберите «Установить приложение» или «Добавить на главный экран».", "«O'rnatish» ni bosing.": "Нажмите «Установить».",
   "Sahifani yangilasangiz, shu yerda «O'rnatish» tugmasi paydo bo'lishi mumkin.": "После обновления страницы здесь может появиться кнопка «Установить».",
   "O'rnatish": "Установить", "SuperAdmin paneldan chiqmoqchimisiz?": "Выйти из панели SuperAdmin?",
+  "Faol qurilmalar": "Активные устройства", 
+  "Hisobingizga kirilgan qurilmalar. Tanlanganlaridan chiqariladi — ular qaytadan login qilishi kerak bo'ladi.": "Устройства, на которых выполнен вход. С выбранных будет выполнен выход — там нужно будет войти заново.",
+  "Ro'yxat yuklanmadi": "Список не загрузился", "Qayta": "Повторить", "Hozir faol": "Активно сейчас",
+  "Oxirgi faollik: {0}": "Последняя активность: {0}", "Boshqa qurilmalar yo'q — faqat shu qurilmada kirilgan.": "Других устройств нет — вход выполнен только на этом.",
+  "Login parolingiz (tasdiqlash)": "Ваш пароль (подтверждение)", "Chiqariladigan qurilmani tanlang": "Выберите устройство",
+  "Tasdiqlash uchun login parolingizni yozing": "Введите пароль для подтверждения", "Hammasini tanlash ({0})": "Выбрать все ({0})",
+  "Chiqarish ({0})": "Выйти ({0})", "Noma'lum qurilma": "Неизвестное устройство", "Parol noto'g'ri": "Неверный пароль",
+  "{0} ta qurilmadan chiqarildi": "Выполнен выход с устройств: {0}", "Chiqariladigan qurilma topilmadi": "Нет устройств для выхода",
+  "Qurilmalardan chiqarildi": "Выход с устройств",
 };

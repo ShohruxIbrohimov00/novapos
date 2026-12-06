@@ -5,6 +5,19 @@ import { pendingCount, syncOfflineSales } from './offlineSales';
 
 export type LogoutResult = { ok: true } | { ok: false; pending: number };
 
+/** Serverga "shu qurilmadan chiqdim" — "Faol qurilmalar" ro'yxatidan o'chadi. Internet bo'lmasa kutilmaydi. */
+async function endServerSession(): Promise<void> {
+  let token: string | null = null;
+  try { token = localStorage.getItem('access_token'); } catch { /* xotira yopiq */ }
+  if (!token || !navigator.onLine) return;
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 2500);
+  try {
+    await fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, signal: ctl.signal });
+  } catch { /* tarmoq xatosi — token baribir qurilmadan o'chiriladi */ }
+  finally { clearTimeout(t); }
+}
+
 /**
  * Yuborilmagan oflayn sotuvlar bo'lsa — chiqilmaydi (ular boshqa foydalanuvchi
  * nomidan yuborilib qolmasin). Aks holda: API keshi, token va savat tozalanadi.
@@ -16,6 +29,8 @@ export async function logout(): Promise<LogoutResult> {
     if (navigator.onLine) syncOfflineSales().catch(() => {});
     return { ok: false, pending: n };
   }
+
+  await endServerSession();
 
   // Superadmin do'konga "kirgan" bo'lsa — o'z hisobiga qaytadi
   try {

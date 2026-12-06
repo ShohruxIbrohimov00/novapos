@@ -139,3 +139,24 @@
 .st-inst__steps { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: var(--s2); font-size: var(--fs-sm); line-height: 1.45; }
 .st-inst__steps i { color: var(--primary); margin-left: 4px; }
 .st-inst__note { color: var(--text3); font-size: var(--fs-xs); }
+
+/* ── Faol qurilmalar ── */
+.dv { display: flex; flex-direction: column; gap: var(--s3); }
+.dv__lead { margin: 0; color: var(--text2); font-size: var(--fs-sm); line-height: 1.5; }
+.dv__loading { display: flex; justify-content: center; padding: var(--s5) 0; }
+.dv__err { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); color: var(--danger); font-size: var(--fs-sm); }
+.dv__all { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); font-weight: 700; cursor: pointer; }
+.dv__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.dv__item {
+  display: flex; align-items: center; gap: var(--s3); padding: var(--s3); cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface);
+}
+.dv__item.is-sel { border-color: var(--danger); background: var(--danger-s); }
+.dv__item.is-current { cursor: default; background: var(--surface2); }
+.dv__check { width: 20px; height: 20px; flex-shrink: 0; margin: 0; accent-color: var(--danger); }
+.dv__ico { width: 22px; text-align: center; font-size: 20px; color: var(--text2); flex-shrink: 0; }
+.dv__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dv__main b { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; font-size: var(--fs-sm); }
+.dv__main small { color: var(--text3); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.dv__tag { padding: 1px 8px; border-radius: 999px; background: var(--primary-s); color: var(--primary); font-size: 11px; font-weight: 800; }
+.dv__empty { margin: 0; color: var(--text3); font-size: var(--fs-sm); text-align: center; padding: var(--s2) 0; }

@@ -48,7 +48,7 @@
 /* ── Kompyuter: jadval + tafsilot ── */
 .cust-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 34%); gap: var(--s5); align-items: start; min-height: 100%; }
 .cust-split__detail {
-  position: sticky; top: 0; max-height: calc(100dvh - 190px); overflow-y: auto;
+  position: sticky; top: 0; max-height: calc(var(--app-full) - 190px); overflow-y: auto;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--s5);
 }
 .cust-table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }

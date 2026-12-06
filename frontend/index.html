@@ -30,6 +30,28 @@
       } catch (e) {}
       // Kirish sahifalarida tekshiruv yo'q (aks holda cheksiz aylanadi)
       if (!ok && !/^\/app\/(login|register)/.test(location.pathname)) location.replace('/app/login');
+
+      // iPhone: bosh ekranga o'rnatilgan ilova (standalone). iOS bu rejimda 100dvh'ni noto'g'ri
+      // hisoblaydi (pastda bo'sh joy qoladi) va klaviaturadan keyin sahifani tepaga surib qo'yadi.
+      // Yechim: sahifani ekranga mahkamlaymiz va haqiqiy balandlikni o'zimiz o'lchaymiz.
+      var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+      if (ios && standalone) {
+        d.classList.add('ios-pwa');
+        var setH = function () { d.style.setProperty('--app-full', d.clientHeight + 'px'); };
+        setH();
+        window.addEventListener('resize', setH);
+        window.addEventListener('orientationchange', function () { setTimeout(setH, 300); });
+        window.addEventListener('pageshow', setH);
+        document.addEventListener('DOMContentLoaded', setH);
+        // Klaviatura yopilgach sahifa tepada "osilib" qolmasin
+        document.addEventListener('focusout', function () {
+          setTimeout(function () {
+            var a = document.activeElement;
+            if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { window.scrollTo(0, 0); setH(); }
+          }, 60);
+        });
+      }
     })();
   </script>
 </head>

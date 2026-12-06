@@ -3,7 +3,7 @@
    Telefon/planshet: bitta ustun, tepada logo, til va mavzu. */
 .ap {
   --ap-ink: #14213d;
-  height: 100vh; height: 100dvh; display: grid; background: var(--surface);
+  height: 100vh; height: var(--app-full); display: grid; background: var(--surface);
   /* body'da overflow:hidden — shu sababli sahifa o'zi aylantiriladi (PIN tugmalari kesilib qolmasin) */
   overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
 }
@@ -14,7 +14,7 @@
 .ap-side { display: none; }
 @media (min-width: 1024px) {
   .ap-side {
-    position: sticky; top: 0; height: 100vh; height: 100dvh;
+    position: sticky; top: 0; height: 100vh; height: var(--app-full);
     display: flex; flex-direction: column; justify-content: space-between; gap: 32px;
     padding: 36px clamp(32px, 4vw, 56px); background: var(--ap-ink); color: #e7ecf5; overflow: hidden;
   }

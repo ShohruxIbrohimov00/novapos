@@ -1,5 +1,5 @@
 /* Ilova qobig'i: menyu va kontent maydoni (eski base.html bilan bir xil ko'rinish) */
-.shell { display: flex; height: 100dvh; overflow: hidden; }
+.shell { display: flex; height: var(--app-full); overflow: hidden; }
 /* Eski va yangi sahifalar orasida silliq o'tish: menyu joyida qoladi */
 .sidebar   { view-transition-name: nova-sidebar; }
 .bottomnav { view-transition-name: nova-bottomnav; }

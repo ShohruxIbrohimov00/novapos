@@ -785,3 +785,22 @@ class AuditLog(Base):
     __table_args__ = (
         Index("idx_audit_store_date", "store_id", "created_at"),
     )
+
+
+# ============================================
+# AUTH SESSIONS — har bir kirish (qurilma) alohida
+# ============================================
+
+class AuthSession(Base):
+    """Bitta kirish = bitta qurilma. Token ichida "sid" bo'ladi; sessiya bekor qilinsa token ishlamaydi.
+    "Boshqa qurilmalardan chiqish" — ro'yxatdan tanlab bekor qilish uchun."""
+    __tablename__ = "auth_sessions"
+
+    id           = Column(String(32), primary_key=True)                     # uuid4().hex
+    employee_id  = Column(Integer, ForeignKey("employees.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at   = Column(DateTime, nullable=False, default=now_tashkent)
+    last_seen_at = Column(DateTime, nullable=False, default=now_tashkent)
+    ip           = Column(String(64), nullable=True)
+    user_agent   = Column(String(300), nullable=True)
+    label        = Column(String(100), nullable=True)                       # masalan "SuperAdmin (support)"
+    revoked_at   = Column(DateTime, nullable=True)

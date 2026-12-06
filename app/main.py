@@ -317,6 +317,9 @@ async def websocket_endpoint(websocket: WebSocket, store_id: int):
     try:
         _emp = _db.query(models.Employee).filter(models.Employee.id == employee_id).first()
         _ok = bool(_emp and _emp.is_active and int(_emp.token_version or 0) == payload.get("tv", 0))
+        if _ok and payload.get("sid"):
+            from app import sessions
+            _ok = sessions.is_active(_db, employee_id, str(payload["sid"]))
     finally:
         _db.close()
     if not _ok:

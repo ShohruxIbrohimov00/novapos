@@ -16,8 +16,11 @@ body {
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
-  height: 100dvh;
+  height: var(--app-full);
 }
+/* iPhone bosh ekran ilovasi: sahifa ekranga mahkam, tepaga surilib ketmaydi */
+html.ios-pwa { position: fixed; inset: 0; overflow: hidden; }
+html.ios-pwa body { position: fixed; inset: 0; height: var(--app-full); }
 /* iOS: 16px dan kichik maydonda sahifa kattalashib ketmasin */
 input, textarea, select, button { font: inherit; color: inherit; }
 input, textarea, select { font-size: 16px; }
