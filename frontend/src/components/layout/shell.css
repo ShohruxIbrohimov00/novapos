@@ -31,7 +31,8 @@ button.nav-item { background: none; border: 0; font: inherit; cursor: pointer; }
 /* ── Telefon: pastki menyu ── */
 .sidebar { display: none; }
 .bottomnav {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000;
+  /* bottom:0 emas — iOS bosh ekran ilovasida u ekran tagidan yuqorida qolib, ostida bo'shliq chiqadi */
+  position: fixed; left: 0; right: 0; top: calc(var(--app-full) - var(--nav-safe)); z-index: 1000;
   height: var(--nav-safe); padding-bottom: env(safe-area-inset-bottom, 0px);
   display: flex; background: color-mix(in srgb, var(--surface) 96%, transparent);
   backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);
