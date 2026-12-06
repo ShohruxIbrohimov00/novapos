@@ -3,6 +3,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 html {
+  height: var(--vvh);
   background: var(--bg);
   -webkit-text-size-adjust: 100%;
   overscroll-behavior-y: none;
@@ -16,7 +17,7 @@ body {
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
-  height: 100dvh;
+  height: var(--vvh);
 }
 /* iOS: 16px dan kichik maydonda sahifa kattalashib ketmasin */
 input, textarea, select, button { font: inherit; color: inherit; }

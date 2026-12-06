@@ -54,7 +54,10 @@
   --nav-h: 60px;
   --nav-safe: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
   --sidebar-w: 0px;
-  --app-h: calc(100dvh - var(--nav-safe));
+  /* Ekranning haqiqiy balandligi. iOS bosh ekran ilovasida (iOS 26) 100dvh ekrandan qisqa chiqadi —
+     lib/viewport.ts uni JS orqali to'g'rilaydi. */
+  --vvh: 100dvh;
+  --app-h: calc(var(--vvh) - var(--nav-safe));
   --font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
 }
@@ -65,7 +68,7 @@
    kompyuter ≥ 1200       keng yon menyu (224px), jadval va "ro'yxat + tafsilot" ko'rinishi
    keng      ≥ 1600       ko'proq ustun, kengroq yon panel
    JS'da: lib/useBreakpoint.ts (aynan shu qiymatlar) */
-@media (min-width: 768px)  { :root { --sidebar-w: 84px;  --app-h: 100dvh; } }
+@media (min-width: 768px)  { :root { --sidebar-w: 84px;  --app-h: var(--vvh); } }
 @media (min-width: 1200px) { :root { --sidebar-w: 224px; } }
 
 [data-theme='dark'] {

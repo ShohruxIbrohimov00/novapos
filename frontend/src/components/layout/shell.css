@@ -1,5 +1,5 @@
 /* Ilova qobig'i: menyu va kontent maydoni (eski base.html bilan bir xil ko'rinish) */
-.shell { display: flex; height: 100dvh; overflow: hidden; }
+.shell { display: flex; height: var(--vvh); overflow: hidden; }
 /* Eski va yangi sahifalar orasida silliq o'tish: menyu joyida qoladi */
 .sidebar   { view-transition-name: nova-sidebar; }
 .bottomnav { view-transition-name: nova-bottomnav; }
@@ -28,7 +28,8 @@
 /* ── Telefon: pastki menyu ── */
 .sidebar { display: none; }
 .bottomnav {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000;
+  /* bottom:0 emas — iOS 26 bosh ekran ilovasida u ekran tagidan yuqorida qolib, ostida bo'shliq chiqadi */
+  position: fixed; left: 0; right: 0; top: calc(var(--vvh) - var(--nav-safe)); z-index: 1000;
   height: var(--nav-safe); padding-bottom: env(safe-area-inset-bottom, 0px);
   display: flex; background: color-mix(in srgb, var(--surface) 96%, transparent);
   backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);

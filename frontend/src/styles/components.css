@@ -159,7 +159,7 @@ textarea.ui-input { height: auto; min-height: 88px; padding: var(--s3) var(--s4)
 .ui-modal__foot .ui-btn { white-space: normal; line-height: 1.15; text-align: center; }
 /* Telefon: pastdan chiqadigan varaq — tortqich chizig'i, klaviatura ochilsa ham sig'adi */
 @media (max-width: 767px) {
-  .ui-modal { max-height: calc(100dvh - max(env(safe-area-inset-top, 0px), 24px)); }
+  .ui-modal { max-height: calc(var(--vvh) - max(env(safe-area-inset-top, 0px), 24px)); }
   .ui-modal::before { content: ''; align-self: center; width: 40px; height: 4px; margin-top: 8px; border-radius: 4px; background: var(--border2); }
   .ui-modal__head { padding-top: var(--s3); }
   .ui-modal__body { overscroll-behavior: contain; }
