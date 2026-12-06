@@ -146,7 +146,7 @@ textarea.ui-input { height: auto; min-height: 88px; padding: var(--s3) var(--s4)
   display: flex; flex-direction: column;
   background: var(--surface); border-radius: var(--r-xl) var(--r-xl) 0 0;
   box-shadow: var(--sh-xl);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: var(--safe-bottom);
   animation: ui-sheet-up .25s cubic-bezier(.16, 1, .3, 1);
 }
 .ui-modal__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s5) var(--s5) var(--s2); }
@@ -159,11 +159,11 @@ textarea.ui-input { height: auto; min-height: 88px; padding: var(--s3) var(--s4)
 .ui-modal__foot .ui-btn { white-space: normal; line-height: 1.15; text-align: center; }
 /* Telefon: pastdan chiqadigan varaq — tortqich chizig'i, klaviatura ochilsa ham sig'adi */
 @media (max-width: 767px) {
-  .ui-modal { max-height: calc(var(--app-full) - max(env(safe-area-inset-top, 0px), 24px)); }
+  .ui-modal { max-height: calc(var(--app-full) - max(var(--safe-top), 24px)); }
   .ui-modal::before { content: ''; align-self: center; width: 40px; height: 4px; margin-top: 8px; border-radius: 4px; background: var(--border2); }
   .ui-modal__head { padding-top: var(--s3); }
   .ui-modal__body { overscroll-behavior: contain; }
-  .ui-modal__foot { padding-bottom: max(var(--s4), env(safe-area-inset-bottom, 0px)); }
+  .ui-modal__foot { padding-bottom: max(var(--s4), var(--safe-bottom)); }
 }
 @media (min-width: 768px) {
   .ui-modal-backdrop { align-items: center; padding: var(--s6); }
@@ -179,7 +179,7 @@ textarea.ui-input { height: auto; min-height: 88px; padding: var(--s3) var(--s4)
 
 /* ── Bildirishnoma ─────────────────────────────────────── */
 .ui-toast-region {
-  position: fixed; top: max(env(safe-area-inset-top, 0px), 14px); left: 50%; transform: translateX(-50%);
+  position: fixed; top: max(var(--safe-top), 14px); left: 50%; transform: translateX(-50%);
   z-index: 99999; display: flex; flex-direction: column; gap: var(--s2); align-items: center;
   pointer-events: none; width: max-content; max-width: min(92vw, 420px);
 }
@@ -200,7 +200,7 @@ textarea.ui-input { height: auto; min-height: 88px; padding: var(--s3) var(--s4)
 .ui-page { display: flex; flex-direction: column; height: var(--app-h); min-height: 0; }
 .ui-page__head {
   flex-shrink: 0; background: var(--surface); border-bottom: 1px solid var(--border);
-  padding: var(--s3) var(--s4); padding-top: max(var(--s3), env(safe-area-inset-top, 0px));
+  padding: var(--s3) var(--s4); padding-top: max(var(--s3), var(--safe-top));
   display: flex; flex-direction: column; gap: var(--s3);
 }
 /* Sarlavha va tugmalar sig'masa — tugmalar keyingi qatorga o'tadi (sarlavha siqilib qolmaydi) */
@@ -216,7 +216,7 @@ textarea.ui-input { height: auto; min-height: 88px; padding: var(--s3) var(--s4)
 /* Telefon: tugmalar alohida qatorga tushsa — teng kenglikda */
 @media (max-width: 767px) { .ui-page__actions { flex: 1 0 auto; } .ui-page__actions > * { flex: 1 1 auto; } }
 .ui-page__body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s4); -webkit-overflow-scrolling: touch; }
-.ui-page__head--compact { gap: var(--s2); padding-top: max(var(--s2), env(safe-area-inset-top, 0px)); padding-bottom: var(--s2); }
+.ui-page__head--compact { gap: var(--s2); padding-top: max(var(--s2), var(--safe-top)); padding-bottom: var(--s2); }
 @media (min-width: 1024px) {
   .ui-page__head { padding: var(--s4) var(--s6); }
   .ui-page__body { padding: var(--s5) var(--s6); }
@@ -274,7 +274,7 @@ textarea.ui-input { height: auto; min-height: 88px; padding: var(--s3) var(--s4)
 .ui-select-sheet {
   width: 100%; max-height: 75dvh; display: flex; flex-direction: column;
   background: var(--surface); border-radius: var(--r-xl) var(--r-xl) 0 0; box-shadow: var(--sh-xl);
-  padding-bottom: env(safe-area-inset-bottom, 0px); animation: ui-sheet-up .22s cubic-bezier(.16, 1, .3, 1);
+  padding-bottom: var(--safe-bottom); animation: ui-sheet-up .22s cubic-bezier(.16, 1, .3, 1);
 }
 .ui-select-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s4) var(--s4) var(--s2); }
 .ui-select-sheet__head b { font-size: var(--fs-lg); font-weight: 800; }

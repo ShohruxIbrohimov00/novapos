@@ -8,7 +8,7 @@
 .pos__left { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .pos__bar {
   display: flex; gap: var(--s2); align-items: center;
-  padding: var(--s2) var(--s3); padding-top: max(var(--s2), env(safe-area-inset-top, 0px));
+  padding: var(--s2) var(--s3); padding-top: max(var(--s2), var(--safe-top));
   background: var(--surface); border-bottom: 1px solid var(--border);
 }
 .pos__pending {
@@ -39,7 +39,7 @@
   .pos .pos-kbd { display: none; }
   .pos .pos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pos[data-view='cart'] .pos-chips { display: none; }       /* tezkor tugmalar — "Mahsulotlar"da */
-  .pos .pos__bar { padding-top: max(6px, env(safe-area-inset-top, 0px)); padding-bottom: 6px; }
+  .pos .pos__bar { padding-top: max(6px, var(--safe-top)); padding-bottom: 6px; }
   .pos .pos-search__input { height: 42px; }
   .pos .pos-search__cam { height: 34px; }
 }
@@ -348,7 +348,7 @@
 /* Kamera ochiq: telefonda panel ekran tepasida — kassa uning ostidan boshlanadi */
 .pos__left { position: relative; }
 @media (max-width: 767px) {
-  .pos[data-cam='on'] { padding-top: calc(160px + env(safe-area-inset-top, 0px)); }
+  .pos[data-cam='on'] { padding-top: calc(160px + var(--safe-top)); }
   .pos[data-cam='on'] .pos__bar, .pos[data-cam='on'] .pos-chips { display: none; }
 }
 

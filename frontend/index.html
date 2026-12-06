@@ -52,6 +52,28 @@
           }
           d.style.setProperty('--app-full', h + 'px');
         };
+        // Tepa/past joylar: iOS ilovada env(safe-area-inset-top) ba'zan 0 qaytadi va header
+        // status bar ostiga kirib ketadi. Shuning uchun tepaga kamida status bar balandligicha
+        // joy tashlaymiz; pastda esa home indicator uchun faqat ozgina joy qoldiramiz.
+        if (iphone) {
+          var setSafe = function () {
+            var p = document.createElement('div');
+            p.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top,0px)';
+            (document.body || d).appendChild(p);
+            var envTop = parseFloat(getComputedStyle(p).paddingTop) || 0;
+            p.remove();
+            var land = window.innerWidth > window.innerHeight;
+            var sh = Math.max(screen.width, screen.height);
+            // Status bar balandligi (vertikal holat): eski iPhone 20, "chelka" 44-50, Dynamic Island 59-62
+            var guess = sh <= 736 ? 20 : sh <= 812 ? 50 : sh < 852 ? 47 : sh < 874 ? 59 : 62;
+            var top = land ? envTop : Math.max(envTop, guess);
+            var bottom = sh <= 736 ? 0 : 12; // home indicator uchun ozgina joy
+            d.style.setProperty('--safe-top', top + 'px');
+            d.style.setProperty('--safe-bottom', bottom + 'px');
+          };
+          var _setH = setH;
+          setH = function () { _setH(); setSafe(); };
+        }
         setH();
         window.addEventListener('resize', setH);
         window.addEventListener('orientationchange', function () { setTimeout(setH, 300); });

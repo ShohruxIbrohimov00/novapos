@@ -3,7 +3,7 @@
    Kompyuter/planshet: mahsulotlar ustida kichik oyna. */
 .cam {
   position: fixed; z-index: 60; left: 0; right: 0; top: 0;
-  height: calc(160px + env(safe-area-inset-top, 0px)); padding-top: env(safe-area-inset-top, 0px);
+  height: calc(160px + var(--safe-top)); padding-top: var(--safe-top);
   background: #000;
 }
 @media (min-width: 768px) {
@@ -32,7 +32,7 @@
   background: rgba(239, 68, 68, .9); box-shadow: 0 0 6px #ef4444;
 }
 
-.cam__tools { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 6px); right: 6px; display: flex; gap: 6px; z-index: 2; }
+.cam__tools { position: absolute; top: calc(var(--safe-top) + 6px); right: 6px; display: flex; gap: 6px; z-index: 2; }
 @media (min-width: 768px) { .cam__tools { top: 6px; } }
 .cam__btn {
   width: 36px; height: 36px; border: none; border-radius: 50%; background: rgba(0, 0, 0, .5); color: #fff;
