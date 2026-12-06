@@ -38,7 +38,20 @@
       var standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
       if (ios && standalone) {
         d.classList.add('ios-pwa');
-        var setH = function () { d.style.setProperty('--app-full', d.clientHeight + 'px'); };
+        // iPhone'da bosh ekran ilovasi doim butun ekranni egallaydi, lekin iOS ochilishda
+        // clientHeight/100dvh'ni status bar balandligicha kam beradi (pastda bo'sh joy qoladi).
+        // Shuning uchun iPhone'da balandlikni ekranning o'zidan olamiz. iPad'da (ekranni bo'lish
+        // rejimi bor) brauzer o'lchoviga ishonamiz.
+        var iphone = /iP(hone|od)/.test(navigator.userAgent);
+        var setH = function () {
+          var h = Math.max(d.clientHeight, window.innerHeight);
+          if (iphone && screen.width && screen.height) {
+            var land = window.innerWidth > window.innerHeight;
+            var sh = land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+            if (sh > h) h = sh;
+          }
+          d.style.setProperty('--app-full', h + 'px');
+        };
         setH();
         window.addEventListener('resize', setH);
         window.addEventListener('orientationchange', function () { setTimeout(setH, 300); });
