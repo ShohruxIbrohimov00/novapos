@@ -35,12 +35,12 @@
 /* ── Joylashuv ── */
 .inv-layout { display: block; }
 .inv-side { display: none; }
-@media (min-width: 1100px) {
+@media (min-width: 1200px) {
   .inv-only-narrow { display: none !important; }
   .inv-layout { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: var(--s5); align-items: start; }
   .inv-side { display: flex; flex-direction: column; gap: var(--s4); position: sticky; top: 0; }
 }
-@media (min-width: 1440px) { .inv-layout { grid-template-columns: 288px minmax(0, 1fr); } }
+@media (min-width: 1600px) { .inv-layout { grid-template-columns: 288px minmax(0, 1fr); } }
 
 .inv-side__card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
@@ -196,8 +196,8 @@
 .pf-margin.is-zero { background: var(--surface2); color: var(--text2); }
 .pf-margin.is-loss { background: var(--danger-s); color: var(--danger); }
 
-.pf-seg { display: flex; background: var(--surface2); border-radius: var(--r-md); padding: 3px; gap: 3px; height: 48px; }
-.pf-seg button { flex: 1; border: none; border-radius: 10px; background: none; font-weight: 800; font-size: var(--fs-sm); color: var(--text2); }
+.pf-seg { display: flex; background: var(--surface3); border: 1px solid var(--border2); border-radius: var(--r-md); padding: 3px; gap: 3px; height: 48px; }
+.pf-seg button { flex: 1; border: none; border-radius: 10px; background: none; font-weight: 800; font-size: var(--fs-sm); color: var(--text); cursor: pointer; }
 .pf-seg button[aria-checked='true'] { background: var(--surface); color: var(--primary); box-shadow: var(--sh-sm); }
 .pf-seg button[aria-checked='true']:last-child { color: var(--danger); }
 
@@ -248,13 +248,13 @@
 .pd-diff.is-minus { background: var(--danger-s); color: var(--danger); }
 
 /* ═══ KIRIM TARIXI ═══ */
-.sh-dates { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.sh-dates { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); max-width: 560px; }
 .sh-stats { display: grid; gap: var(--s2); grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: var(--s4); }
 .sh-stats .ui-stat { min-width: 0; }
 .sh-stats .ui-stat__value { font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 768px) { .sh-stats .ui-stat__value { font-size: var(--fs-xl); } }
 .sh-layout { display: grid; gap: var(--s4); align-items: start; }
-@media (min-width: 1100px) { .sh-layout { grid-template-columns: minmax(0, 1fr) 320px; } .sh-side { position: sticky; top: 0; } }
+@media (min-width: 1200px) { .sh-layout { grid-template-columns: minmax(0, 1fr) 320px; } .sh-side { position: sticky; top: 0; } }
 .sh-group + .sh-group { margin-top: var(--s4); }
 .sh-group__head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 var(--s1) var(--s2); }
 .sh-group__head h2 { margin: 0; font-size: var(--fs-sm); font-weight: 900; color: var(--text2); }
@@ -281,3 +281,136 @@
   .sh-stats .ui-stat { padding: var(--s2) var(--s3); }
   .sh-stats .ui-stat__value { font-size: var(--fs-sm); white-space: normal; overflow: visible; line-height: 1.25; }
 }
+
+/* ── Kompyuter: ombor jadvali ── */
+.inv-tablewrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
+.inv-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.inv-table th { position: sticky; top: 0; z-index: 1; background: var(--surface2); border-bottom: 1px solid var(--border); text-align: left; padding: 0; white-space: nowrap; }
+.inv-table th { font-size: var(--fs-xs); font-weight: 800; color: var(--text3); text-transform: uppercase; letter-spacing: .03em; }
+.inv-table th:not(:has(button)) { padding: var(--s3) var(--s4); }
+.inv-table th > button {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: var(--s3) var(--s4); border: none; background: none;
+  font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer;
+}
+/* Nom ustuni bo'sh joyni oladi, qolganlari — mazmuniga qarab */
+.inv-table__name { width: 100%; min-width: 220px; }
+.inv-table td:not(.inv-table__name) { white-space: nowrap; }
+.inv-table th.is-num > button { justify-content: flex-end; }
+.inv-table th i { font-size: 10px; opacity: .55; }
+.inv-table th[aria-sort='ascending'] i, .inv-table th[aria-sort='descending'] i { opacity: 1; color: var(--primary); }
+.inv-table td { padding: var(--s3) var(--s4); border-bottom: 1px solid var(--border); vertical-align: middle; }
+.inv-table tbody tr { cursor: pointer; }
+.inv-table tbody tr:last-child td { border-bottom: none; }
+.inv-table tbody tr:hover td { background: var(--surface2); }
+.inv-table tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.inv-table tbody tr.is-low td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
+.inv-table .is-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.inv-table .is-muted { color: var(--text2); }
+.inv-table small { color: var(--text3); font-weight: 700; }
+.inv-table__code { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text2); }
+.inv-table__low { font-size: var(--fs-xs); font-weight: 800; color: var(--warning); }
+.inv-table .tone-warn { color: var(--warning); }
+.inv-table .tone-danger { color: var(--danger); }
+
+/* ═══ Ombor — telefon birinchi: bitta qator [qidiruv 📷] [⋯] [+], ostida chiplar, ixcham qatorlar ═══ */
+.pl-bar { display: flex; align-items: center; gap: 8px; }
+.pl-bar__acts { display: flex; gap: 8px; flex-shrink: 0; }
+.pl-search { position: relative; flex: 1; min-width: 0; }
+.pl-search > i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text3); pointer-events: none; }
+.pl-search input {
+  width: 100%; height: 44px; padding: 0 50px 0 40px; border: 1.5px solid var(--border); border-radius: var(--r-md);
+  background: var(--surface2); color: var(--text); font: inherit; font-size: 16px; font-weight: 600; outline: none;
+}
+.pl-search input:focus { border-color: var(--primary); background: var(--surface); }
+.pl-search input::-webkit-search-cancel-button { display: none; }
+.pl-search__cam {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 38px; height: 36px; border: none; border-radius: 9px;
+  background: var(--primary-s); color: var(--primary); font-size: 15px; cursor: pointer;
+}
+.pl-add {
+  flex-shrink: 0; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--r-md); background: var(--primary); color: #fff; font-size: 17px; text-decoration: none;
+}
+.ui-page__head .inv-chips { margin: 0 calc(-1 * var(--s4)); padding: 0 var(--s4); }
+
+.pl-list { list-style: none; margin: 0; padding: 0 0 var(--s4); display: flex; flex-direction: column; }
+.pl-row {
+  display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px 8px 14px;
+  background: var(--surface); border-bottom: 1px solid var(--border); color: var(--text); text-decoration: none;
+}
+.pl-list li:first-child .pl-row { border-top-left-radius: 12px; border-top-right-radius: 12px; }
+.pl-list li:last-child .pl-row { border-bottom: none; border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+.pl-list { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0; margin-bottom: var(--s4); }
+.pl-row:hover { background: var(--surface2); }
+.pl-row.is-low { box-shadow: inset 3px 0 0 var(--warning); }
+.pl-row.is-out { box-shadow: inset 3px 0 0 var(--danger); }
+.pl-row__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pl-row__name { font-weight: 800; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-row__meta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; color: var(--text3); font-weight: 600; white-space: nowrap; }
+.pl-row__meta b { color: var(--primary); font-size: 13px; font-variant-numeric: tabular-nums; }
+.pl-row__cat { overflow: hidden; text-overflow: ellipsis; }
+.pl-row__plu { padding: 0 5px; border-radius: 5px; background: var(--surface2); color: var(--text2); font-weight: 800; }
+.pl-row__warn { color: var(--warning); font-weight: 800; }
+.pl-row__stock { flex-shrink: 0; display: flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
+.pl-row__stock b { font-size: 17px; font-weight: 900; }
+.pl-row__stock small { font-size: 12px; color: var(--text3); font-weight: 700; }
+.pl-row.is-low .pl-row__stock b { color: var(--warning); }
+.pl-row.is-out .pl-row__stock b { color: var(--danger); }
+
+/* Juft maydonlar (narxlar) — telefonda ham yonma-yon */
+.pf-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+/* Tovar sahifasi: statistikalar — telefonda bitta qator */
+@media (max-width: 767px) {
+  .pd-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: var(--s3); }
+  .pd-stat { padding: 8px 8px; gap: 1px; }
+  .pd-stat span { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pd-stat b { font-size: 15px; }
+  .pd-stat small { font-size: 11px; }
+  .pd-stat--stock.is-low span { color: var(--danger); }
+}
+/* O'lchov birligi — 5 tasi bir qatorda (telefonda "Blok" alohida qatorga tushmasin) */
+.pf-units { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.pf-units .pf-unit { min-width: 0; padding-left: 4px; padding-right: 4px; }
+
+/* Yorliq (stiker) */
+.pd-label-btn { color: var(--primary); }
+.pd-genbc {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; margin-top: -4px;
+  border: 1px dashed var(--primary); border-radius: 10px; background: var(--primary-s); color: var(--primary); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer;
+}
+.lbl { display: flex; flex-direction: column; gap: var(--s3); }
+.lbl-empty { display: flex; gap: 14px; align-items: flex-start; padding: 14px; border-radius: 12px; background: var(--surface2); }
+.lbl-empty i { font-size: 28px; color: var(--text3); }
+.lbl-empty p { margin: 0; color: var(--text2); line-height: 1.5; }
+.lbl-preview {
+  align-self: center; display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+  background: #fff; color: #000; border: 1px solid #c8ccd4; border-radius: 6px; padding: 8px 10px; box-shadow: var(--sh-sm);
+}
+.lbl-preview--58x40 { width: 232px; height: 160px; }
+.lbl-preview--40x30 { width: 176px; height: 132px; }
+.lbl-preview--58roll { width: 232px; height: 150px; border-style: dashed; }
+.lbl-preview__name { font-weight: 700; font-size: 13px; line-height: 1.15; max-height: 2.3em; overflow: hidden; }
+.lbl-preview__price { font-weight: 900; font-size: 18px; }
+.lbl-preview__price small { font-size: 11px; font-weight: 700; }
+.lbl-preview__bc svg { width: 100%; height: 64px; display: block; }
+.lbl-preview--40x30 .lbl-preview__bc svg { height: 50px; }
+.lbl-copies { display: flex; align-items: center; gap: 6px; }
+.lbl-copies > button {
+  min-width: 40px; height: 40px; border: 1px solid var(--border2); border-radius: 10px; background: var(--surface3); color: var(--text);
+  font: inherit; font-weight: 800; cursor: pointer;
+}
+.lbl-copies input { width: 64px; height: 40px; text-align: center; border: 1.5px solid var(--border); border-radius: 10px; font: inherit; font-size: 17px; font-weight: 900; background: var(--surface); color: var(--text); }
+.lbl-copies__q { margin-left: 2px; }
+
+/* Kg tovar qadog'i: vazn × narx = jami */
+.lbl-kg { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lbl-kg input {
+  width: 110px; height: 44px; padding: 0 10px; text-align: right; font: inherit; font-size: 20px; font-weight: 900;
+  border: 1.5px solid var(--border2); border-radius: 10px; background: var(--surface); color: var(--text);
+}
+.lbl-kg input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft, rgba(37,99,235,.18)); }
+.lbl-kg__x { color: var(--text2); font-weight: 600; }
+.lbl-kg__sum { font-size: 18px; font-weight: 900; color: var(--text); margin-left: auto; }
+.lbl-preview__sub { font-size: 10px; font-weight: 700; }
+.lbl-preview__bc--empty { height: 64px; display: grid; place-items: center; border: 1px dashed #c8ccd4; border-radius: 4px; font-size: 11px; color: #777; }
+.lbl-preview--40x30 .lbl-preview__bc--empty { height: 50px; }

@@ -59,9 +59,14 @@
   --mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 
-/* Planshet: ixcham yon menyu; Kompyuter: keng yon menyu */
+/* ═══ Ekran o'lchamlari (butun ilovada bir xil) ═══
+   telefon   < 768        pastki menyu, bitta ustun, oynalar pastdan chiqadi
+   planshet  768 – 1199   ixcham yon menyu (84px), 2 ustun, katta tugmalar (barmoq uchun)
+   kompyuter ≥ 1200       keng yon menyu (224px), jadval va "ro'yxat + tafsilot" ko'rinishi
+   keng      ≥ 1600       ko'proq ustun, kengroq yon panel
+   JS'da: lib/useBreakpoint.ts (aynan shu qiymatlar) */
 @media (min-width: 768px)  { :root { --sidebar-w: 84px;  --app-h: 100dvh; } }
-@media (min-width: 1440px) { :root { --sidebar-w: 224px; } }
+@media (min-width: 1200px) { :root { --sidebar-w: 224px; } }
 
 [data-theme='dark'] {
   --bg:        #0a0f1e;

@@ -11,10 +11,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from app.audit import audit, diff
 
 from app import models, crud
 from app.database import get_db
+from app.timezone_utils import now_tashkent
 from app.dependencies import get_current_employee
 
 router = APIRouter(tags=["Stores"])
@@ -25,11 +27,13 @@ class StoreUpdateInput(BaseModel):
     name:    Optional[str] = None
     phone:   Optional[str] = None
     address: Optional[str] = None
+    # Kassir chegirmasi chegarasi, % (null — cheklanmagan)
+    max_cashier_discount: Optional[float] = Field(default=None, ge=0, le=100)
 
 
 # ─── Helper ───────────────────────────────────────────────────
 def _fmt(s: models.Store) -> dict:
-    now       = datetime.utcnow()
+    now       = now_tashkent()
     days_left = None
     if s.subscription_expires_at:
         days_left = (s.subscription_expires_at - now).days
@@ -45,6 +49,7 @@ def _fmt(s: models.Store) -> dict:
                                    if s.subscription_expires_at else None,
         "days_left":               days_left,
         "created_at":              s.created_at.isoformat() if s.created_at else None,
+        "max_cashier_discount":    s.max_cashier_discount,
     }
 
 
@@ -90,6 +95,12 @@ def update_my_store(
     if "address" in updates:
         updates["address"] = (updates["address"] or "").strip() or None
 
+    before = {k: getattr(store, k) for k in ("name", "phone", "address", "max_cashier_discount")}
+    parts, changes = diff(before, updates, {"name": "nomi", "phone": "telefon", "address": "manzil",
+                                            "max_cashier_discount": "kassir chegirmasi chegarasi, %"})
+    if parts:
+        audit(db, employee, "store.settings", "Do'kon sozlamalari: " + "; ".join(parts),
+              entity="store", entity_id=store.id, details=changes)
     crud.update_store(db, employee.store_id, updates)
     db.refresh(store)
     return _fmt(store)

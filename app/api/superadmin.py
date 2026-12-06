@@ -19,6 +19,7 @@ import logging
 
 from app import models
 from app.database import get_db
+from app.timezone_utils import now_tashkent
 from app.dependencies import get_current_employee, create_access_token
 
 logger = logging.getLogger(__name__)
@@ -44,7 +45,7 @@ def _sync_block(db: Session, store: models.Store) -> None:
     Obuna faollashganda do'kon adminlari ochiladi (eski versiyada bloklangan bo'lsa).
     Kassirlarning holatiga tegilmaydi — ularni do'kon admini o'zi boshqaradi.
     """
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    now = now_tashkent()
     active = store.subscription_expires_at is None or store.subscription_expires_at >= now
     if not active:
         return
@@ -230,7 +231,7 @@ def approve_payment(
     store = req.store
     if not store:                    raise HTTPException(404, "Do'kon topilmadi")
 
-    now        = datetime.now(timezone.utc).replace(tzinfo=None)
+    now        = now_tashkent()
     start_date = store.subscription_expires_at if (store.subscription_expires_at and store.subscription_expires_at > now) else now
     new_exp    = start_date + relativedelta(months=req.plan_months)
 
@@ -260,10 +261,10 @@ def reject_payment(
     if req.status != "pending": raise HTTPException(400, f"Holat: '{req.status}'")
 
     req.status      = "rejected"
-    req.reviewed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    req.reviewed_at = now_tashkent()
     store = req.store
     if store:
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        now = now_tashkent()
         if store.subscription_expires_at and store.subscription_expires_at < now:
             # ✅ is_active o'zgartirilmaydi — aks holda egasi kirib qayta to'lay olmaydi (402 yetarli)
             store.payment_status = "expired"
@@ -288,7 +289,7 @@ def get_stores(
         .filter(models.Employee.is_active == True)
         .group_by(models.Employee.store_id).all()
     )
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    now = now_tashkent()
     return [
         {
             "id":             s.id,
@@ -314,7 +315,7 @@ def get_store(
 ):
     s = db.query(models.Store).filter(models.Store.id == store_id).first()
     if not s: raise HTTPException(404, "Do'kon topilmadi")
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    now = now_tashkent()
     return {
         "id": s.id, "name": s.name, "phone": s.phone, "address": s.address,
         "is_active": s.is_active, "payment_status": s.payment_status,
@@ -371,7 +372,7 @@ def extend_store(
     if not s: raise HTTPException(404, "Do'kon topilmadi")
     months = int(data.get("months", 0))
     if months <= 0: raise HTTPException(400, "months musbat bo'lsin")
-    now        = datetime.now(timezone.utc).replace(tzinfo=None)
+    now        = now_tashkent()
     start      = s.subscription_expires_at if (s.subscription_expires_at and s.subscription_expires_at > now) else now
     s.subscription_expires_at = start + relativedelta(months=months)
     s.payment_status = "active"; s.is_active = True
@@ -426,7 +427,7 @@ def run_expiry_check(
     admin: models.Employee = Depends(verify_super_admin),
 ):
     """Muddati tugagan do'konlarni bulk bloklash (cron job uchun)"""
-    now     = datetime.now(timezone.utc).replace(tzinfo=None)
+    now     = now_tashkent()
     expired = db.query(models.Store).filter(
         models.Store.subscription_expires_at < now,
         models.Store.payment_status != "pending",

@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
 
-const KEY_GAP_MS = 100;   // skaner belgilari orasidagi maksimal vaqt
-const MIN_LEN = 3;
+const KEY_GAP_MS = 100;   // skaner belgilari orasidagi maksimal vaqt (odam bundan sekin yozadi)
+const MIN_LEN = 3;        // Enter bilan tugaydigan eng qisqa kod (PLU ham bo'lishi mumkin)
+const MIN_LEN_TAB = 6;    // Tab bilan tugaydigan kod — oddiy Tab bilan adashmasin
 
 /**
- * USB / Bluetooth shtrix-kod skaneri (klaviatura kabi ishlaydi): tez yozilgan belgilar + Enter.
+ * USB / Bluetooth shtrix-kod skaneri (klaviatura kabi ishlaydi): tez yozilgan belgilar + Enter (yoki Tab).
+ * - Belgilar orasi 100 ms dan oshsa — bufer tozalanadi: odam yozgani skaner deb olinmaydi.
  * - Raqam kiritiladigan oyna ochiq bo'lsa ([data-scanner-off]) — jim turadi
  *   ("1.5"+Enter yoki "50000"+Enter shtrix-kod deb ushlanmasin).
  * - Maydon fokusda bo'lsa — maydonga yozilgan kod olib tashlanadi, ikki marta qo'shilmaydi.
@@ -17,20 +19,19 @@ export function useScanner(onScan: (code: string) => void) {
   useEffect(() => {
     let buf = '';
     let last = 0;
-    let fast = true;   // hamma belgilar tez kelganmi
 
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (document.querySelector('[data-scanner-off]')) { buf = ''; return; }
       const now = performance.now();
-      if (now - last > KEY_GAP_MS) { buf = ''; fast = true; }
-      else if (buf.length === 0) fast = true;
+      if (now - last > KEY_GAP_MS) buf = '';         // sekin — odam yozyapti, yangi boshlanadi
       last = now;
 
-      if (e.key === 'Enter') {
+      const end = e.key === 'Enter' || (e.key === 'Tab' && buf.length >= MIN_LEN_TAB);
+      if (end) {
         const code = buf.trim();
         buf = '';
-        if (code.length < MIN_LEN || !fast) return;
+        if (code.length < MIN_LEN) return;
         const el = document.activeElement as HTMLInputElement | null;
         if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
           if (!el.value.endsWith(code)) return;          // odam o'zi yozyapti
@@ -44,7 +45,7 @@ export function useScanner(onScan: (code: string) => void) {
         e.stopImmediatePropagation();
         cb.current(code);
       } else if (e.key.length === 1) {
-        buf += e.key;
+        buf += e.key;                                   // raqamlar (asosiy va Numpad) ham shu yerda
       }
     };
     document.addEventListener('keydown', onKey, true);

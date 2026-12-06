@@ -1,0 +1,62 @@
+/* ═══ Ro'yxat sahifalari (Sotuv tarixi, Kirimlar ...) — umumiy yuqori panel ═══
+   [Segment] [Davr ▾] · [qidiruv] [amal ikonkalari] · qisqa jami. Telefonda ixcham, kompyuterda bitta qator. */
+.sl-bar { display: flex; flex-direction: column; gap: 8px; }
+.sl-bar__row { display: flex; align-items: center; gap: 8px; }
+.sl-seg { flex: 1; min-width: 0; display: flex; gap: 3px; padding: 3px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--border); }
+.sl-seg button {
+  flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 0 4px;
+  border: none; border-radius: 9px; background: none; color: var(--text2); font: inherit; font-size: var(--fs-sm); font-weight: 800;
+  white-space: nowrap; cursor: pointer;
+}
+.sl-seg button[aria-selected='true'] { background: var(--surface); color: var(--text); box-shadow: var(--sh-sm); }
+.sl-seg__n { padding: 0 6px; border-radius: 999px; background: var(--danger-s); color: var(--danger); font-size: 11px; line-height: 18px; }
+.ui-select.sl-period { flex: 0 0 auto; width: 100px; height: 44px; padding-left: 12px; padding-right: 10px; }
+.ui-select.sl-month { height: 44px; }
+.sl-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sl-search { position: relative; flex: 1; min-width: 0; }
+.sl-search i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text3); pointer-events: none; }
+.sl-search input {
+  width: 100%; height: 44px; padding: 0 12px 0 40px; border: 1.5px solid var(--border); border-radius: var(--r-md);
+  background: var(--surface2); color: var(--text); font: inherit; font-size: 16px; font-weight: 600; outline: none;
+}
+.sl-search input:focus { border-color: var(--primary); background: var(--surface); }
+.sl-search input::-webkit-search-cancel-button { display: none; }
+@media (min-width: 768px) {
+  /* Planshet/kompyuter: hammasi bitta qatorda */
+  .sl-bar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .sl-bar__row:first-child { flex: 0 1 auto; }
+  .sl-bar__row:last-child { flex: 1 1 320px; }
+  .sl-seg { flex: 0 0 auto; }
+  .sl-seg button { padding: 0 16px; }
+  .ui-select.sl-period { width: 130px; }
+  .ui-select.sl-month { width: 180px; flex: 0 0 auto; }
+  .sl-dates { display: flex; }
+}
+
+/* Qisqa jami: summa + chek soni; ostida to'lov turlari */
+.sl-sum { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; margin-bottom: 10px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--border); }
+.sl-sum__main { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.sl-sum__main b { font-size: var(--fs-xl); font-weight: 900; font-variant-numeric: tabular-nums; }
+.sl-sum__main > span { font-size: var(--fs-sm); color: var(--text3); font-weight: 700; }
+.sl-sum__filter {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border: none; border-radius: 999px;
+  background: var(--primary-s); color: var(--primary); font: inherit; font-size: var(--fs-xs); font-weight: 800; cursor: pointer;
+}
+.sl-sum__by { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--fs-sm); font-weight: 700; color: var(--text2); font-variant-numeric: tabular-nums; }
+.sl-sum__by i { margin-right: 4px; font-size: 12px; }
+.tone-success { color: var(--success); }
+.tone-primary { color: var(--primary); }
+.tone-warning { color: var(--warning); }
+
+@media (max-width: 380px) { .sl-seg button { font-size: 13px; } .sl-seg__n { padding: 0 5px; } }
+
+/* Orqaga va amal ikonkalari (sarlavhasiz sahifalar) */
+.lp-back, .lp-icon {
+  flex-shrink: 0; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border2); border-radius: var(--r-md); background: var(--surface3); color: var(--text);
+  font-size: 15px; text-decoration: none; cursor: pointer;
+}
+.lp-back:hover, .lp-icon:hover { border-color: var(--primary); color: var(--primary); }
+.lp-icon--primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.lp-icon--primary:hover { color: #fff; filter: brightness(1.08); }
+.tone-danger { color: var(--danger); }

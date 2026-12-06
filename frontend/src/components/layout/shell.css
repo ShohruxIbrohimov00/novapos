@@ -3,7 +3,10 @@
 /* Eski va yangi sahifalar orasida silliq o'tish: menyu joyida qoladi */
 .sidebar   { view-transition-name: nova-sidebar; }
 .bottomnav { view-transition-name: nova-bottomnav; }
-.shell__main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.shell__main { flex: 1; min-width: 0; height: var(--app-h); display: flex; flex-direction: column; position: relative; }
+/* Sahifa — qolgan joyni egallaydi: "Internet yo'q" yoki "Yangi versiya" paneli chiqsa, sahifa siqiladi,
+   pastki tugmalar (kassa "To'lov") menyu ostiga kirib ketmaydi */
+.shell__main .ui-page, .shell__main .pos { flex: 1 1 0; height: auto; min-height: 0; }
 
 .offline-bar {
   flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: var(--s2);
@@ -63,8 +66,6 @@
   }
   .sidebar__btn:hover { background: var(--surface2); color: var(--text); }
   .sidebar__btn--danger:hover { background: var(--danger-s); color: var(--danger); }
-  .net-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); margin: 4px 0; }
-  .net-dot.is-on { background: var(--success); box-shadow: 0 0 6px var(--success); }
 }
 
 /* Past ekran (yotiq telefon) — menyu ixchamlashadi */
@@ -75,7 +76,7 @@
 }
 
 /* ── Kompyuter: keng yon menyu ── */
-@media (min-width: 1440px) {
+@media (min-width: 1200px) {
   .sidebar__brand { justify-content: flex-start; gap: 10px; padding: 0 18px; }
   .sidebar__brandtext { display: flex; flex-direction: column; min-width: 0; }
   .sidebar__brandtext b { font-size: 15px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -94,5 +95,15 @@
   .sidebar__usertext small { font-size: 11px; color: var(--text3); font-weight: 700; }
   .sidebar__btn { width: 100%; justify-content: flex-start; padding: 0 14px; height: 40px; font-size: 14px; font-weight: 700; }
   .sidebar__btnlabel { display: inline; }
-  .net-dot { margin: 4px 14px; }
 }
+
+/* ── Yangi versiya paneli ── */
+.update-bar {
+  flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: var(--s3);
+  padding: 6px var(--s3); background: var(--primary); color: #fff; font-size: var(--fs-xs); font-weight: 800;
+}
+.update-bar button {
+  border: 1px solid rgba(255,255,255,.7); background: transparent; color: #fff; font: inherit;
+  padding: 4px 12px; border-radius: var(--r-sm); cursor: pointer; min-height: 32px;
+}
+.update-bar button:hover { background: rgba(255,255,255,.15); }

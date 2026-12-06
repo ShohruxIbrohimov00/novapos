@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PASSWORD_HINT, passwordProblem, pinProblem } from '@/lib/passwordRules';
 import { api, ApiError } from '@/lib/api';
 import { getUser } from '@/lib/auth';
 import { cleanNumInput, dateTime } from '@/lib/format';
@@ -31,10 +32,10 @@ export function Employees() {
 
   return (
     <section className="st-card" aria-labelledby="st-emp">
-      <h2 id="st-emp" className="st-card__title"><i className="fa-solid fa-users-gear" aria-hidden="true" /> Xodimlar
-        <span className="st-muted st-card__count">Kassir: {activeCashiers}/{MAX_CASHIERS}</span>
+      <h2 id="st-emp" className="st-card__title"><i className="fa-solid fa-users-gear" aria-hidden="true" /> Sotuvchilar
+        <span className="st-muted st-card__count">{activeCashiers}/{MAX_CASHIERS}</span>
         <Button size="sm" icon="fa-plus" onClick={() => setAddOpen(true)} disabled={activeCashiers >= MAX_CASHIERS} className="st-card__act"
-                title={activeCashiers >= MAX_CASHIERS ? "3 ta kassir — limit to'lgan" : undefined}>Qo'shish</Button>
+                title={activeCashiers >= MAX_CASHIERS ? "3 ta sotuvchi — limit to'lgan" : undefined}>Qo'shish</Button>
       </h2>
       {list.loading && !list.data ? <Skeleton height={120} radius={14} /> : (
         <ul className="st-emps">
@@ -45,7 +46,7 @@ export function Employees() {
                 <div className={`st-emp__ava${e.role === 'admin' ? ' is-admin' : ''}`} aria-hidden="true">{e.full_name.charAt(0).toUpperCase()}</div>
                 <div className="st-emp__main">
                   <b>{e.full_name}{self && <span className="st-muted"> (siz)</span>}</b>
-                  <small>@{e.username} · {e.role === 'admin' ? 'Admin' : 'Kassir'}{e.last_seen_at && ` · oxirgi: ${dateTime(e.last_seen_at)}`}</small>
+                  <small>@{e.username} · {e.role === 'admin' ? "Do'kon egasi" : 'Sotuvchi'}{e.last_seen_at && ` · oxirgi: ${dateTime(e.last_seen_at)}`}</small>
                 </div>
                 {!e.is_active && <Badge tone="red">Bloklangan</Badge>}
                 {!self && (
@@ -61,7 +62,7 @@ export function Employees() {
           })}
         </ul>
       )}
-      <p className="st-muted">Do'konda 1 ta admin va {MAX_CASHIERS} tagacha kassir. Kassir kassada PIN bilan tez kiradi.</p>
+      <p className="st-muted">Do'konda 1 ta egasi va {MAX_CASHIERS} tagacha sotuvchi. Sotuvchi kassada PIN bilan tez kiradi, ombor va hisobotni ko'rmaydi.</p>
       <AddEmployee open={addOpen} onClose={() => setAddOpen(false)} onSaved={list.reload} />
       <ResetModal value={reset} onClose={() => setReset(null)} />
     </section>
@@ -80,8 +81,8 @@ function AddEmployee({ open, onClose, onSaved }: { open: boolean; onClose: () =>
     const e: Record<string, string> = {};
     if (!f.full_name.trim()) e.full_name = 'Ism-familiyani yozing';
     if (!/^[a-z0-9_.]{3,30}$/.test(f.username)) e.username = "3–30 ta lotin harf, raqam, _ yoki .";
-    if (f.password.length < 4) e.password = 'Kamida 4 belgi';
-    if (!/^\d{4,8}$/.test(f.pin)) e.pin = '4–8 ta raqam';
+    const pw = passwordProblem(f.password, f.username); if (pw) e.password = pw;
+    const pn = pinProblem(f.pin); if (pn) e.pin = pn;
     setErr(e);
     if (Object.keys(e).length) return;
     setBusy(true);
@@ -96,7 +97,7 @@ function AddEmployee({ open, onClose, onSaved }: { open: boolean; onClose: () =>
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Yangi kassir"
+    <Modal open={open} onClose={onClose} title="Yangi sotuvchi"
            footer={<><Button variant="ghost" onClick={onClose}>Bekor</Button><Button icon="fa-check" loading={busy} onClick={save}>Qo'shish</Button></>}>
       <form className="pf-form" onSubmit={(e) => { e.preventDefault(); save(); }} autoComplete="off" noValidate>
         <button type="submit" className="sr-only" tabIndex={-1} aria-hidden="true" />
@@ -104,7 +105,7 @@ function AddEmployee({ open, onClose, onSaved }: { open: boolean; onClose: () =>
         <Field label="Login (username)" required placeholder="masalan: kamol" value={f.username} error={err.username} autoCapitalize="none"
                onChange={(e) => set('username', e.target.value.toLowerCase().replace(/\s/g, ''))} />
         <div className="pf-grid2">
-          <Field label="Parol" required type="password" autoComplete="new-password" value={f.password} error={err.password} onChange={(e) => set('password', e.target.value)} />
+          <Field label="Parol" required type="password" autoComplete="new-password" hint={PASSWORD_HINT} value={f.password} error={err.password} onChange={(e) => set('password', e.target.value)} />
           <Field label="PIN (kassaga tez kirish)" required inputMode="numeric" type="password" autoComplete="off" value={f.pin} error={err.pin}
                  onChange={(e) => set('pin', cleanNumInput(e.target.value, false).slice(0, 8))} />
         </div>
@@ -123,7 +124,8 @@ function ResetModal({ value, onClose }: { value: { emp: Employee; kind: 'pin' | 
 
   const save = async () => {
     if (!value) return;
-    if (pin ? !/^\d{4,8}$/.test(v) : v.length < 4) { setErr(pin ? '4–8 ta raqam' : 'Kamida 4 belgi'); return; }
+    const problem = pin ? pinProblem(v) : passwordProblem(v, value.emp.username);
+    if (problem) { setErr(problem); return; }
     setBusy(true);
     try {
       await api(`/api/employees/${value.emp.id}/reset-${pin ? 'pin' : 'password'}`, 'POST', pin ? { new_pin: v } : { new_password: v });

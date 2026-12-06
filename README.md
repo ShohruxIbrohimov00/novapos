@@ -52,10 +52,13 @@ novapos/
 │   ├── main.py             # Ilovaning kirish nuqtasi
 │   ├── models.py           # Baza jadvallari
 │   ├── crud.py             # Sotuv, qaytarish, qarz va h.k. mantiqi
-│   ├── database.py         # Baza ulanishi va avtomatik migratsiya
+│   ├── database.py         # Baza ulanishi; ishga tushishda migratsiyalarni qo'llaydi
+│   ├── audit.py            # Jurnal: kim, qachon, nima qildi
+│   ├── errors.py           # Xato javoblari — bitta format
 │   ├── dependencies.py     # Token, obuna tekshiruvi
 │   ├── sanitize.py         # Kiruvchi matnni tozalash (XSS himoyasi)
 │   └── api/                # API manzillari (products, sales, reports ...)
+├── migrations/             # Baza sxemasi o'zgarishlari (Alembic) — 11-bo'lim
 ├── frontend/               # Ilova interfeysi (React + Vite + TypeScript) — 15-bo'lim
 │   └── src/
 │       ├── components/ui/  # Tugma, maydon, oyna, bildirishnoma... (yagona dizayn)
@@ -66,7 +69,6 @@ novapos/
 ├── webapp/
 │   ├── templates/index.html  # Bosh (reklama) sahifa
 │   ├── static/app/         # React build natijasi (repoga qo'shiladi — serverda Node.js shart emas)
-│   ├── static/js/printer.js  # Chek chop etish (RawBT, Bluetooth, QZ Tray, brauzer)
 │   ├── static/shablon/     # Excel namuna (AI orqali qo'shish uchun)
 │   ├── static/vendor/      # Ikonkalar, shriftlar, QR skaner (internetsiz ishlashi uchun)
 │   └── sw.js               # Service Worker (oflayn rejim, fonda sinxronlash)
@@ -441,6 +443,7 @@ Ishlayotganini tekshirish uchun manzil: `https://pos.sizningbrend.uz/api/health`
 | `SUPERADMIN_PASSWORD` | ha | Superadmin paroli — kuchli bo'lsin. Keyin `.env` ni o'zgartirish parolni o'zgartirmaydi (13-bo'lim) |
 | `SUPERADMIN_FULLNAME` | yo'q | Superadmin ismi |
 | `GEMINI_API_KEY` | yo'q | AI Scan (rasmdan mahsulot tanish) uchun Google Gemini kaliti. Bo'lmasa AI Scan ishlamaydi, qolgan hammasi ishlaydi |
+| `AI_PHOTO_MONTHLY_LIMIT` | yo'q | Rasmdan AI orqali kiritish — har do'konga oyiga nechta (standart `10`). Faqat muvaffaqiyatli tahlil hisoblanadi. Excel orqali kiritish cheksiz |
 | `RATE_LIMIT_LOGIN` | yo'q | Login urinishlari cheklovi, standart `5/minute` |
 
 `.env` o'zgartirilgandan keyin: `sudo systemctl restart novapos`
@@ -591,8 +594,25 @@ sudo -u novapos venv/bin/pip install -r requirements.txt
 sudo systemctl restart novapos
 ```
 
-Baza tuzilmasi o'zgargan bo'lsa, u ishga tushishda **avtomatik** yangilanadi. Foydalanuvchilar
+Baza tuzilmasi o'zgargan bo'lsa, u ishga tushishda **avtomatik** yangilanadi (Alembic migratsiyalari,
+`migrations/versions/`). Logda `✅ Baza tayyor! (sxema: 0003)` — joriy versiya. Foydalanuvchilar
 qurilmalarida yangi versiya keyingi ochilishda o'zi yuklanadi.
+
+**Alembic'dan oldingi baza** (2026-yil noyabrgacha o'rnatilgan) birinchi ishga tushishda o'zi o'tkaziladi:
+eski holat → `0001` belgisi → yetishmagan indekslar (`0002`) → ustun cheklovlari (`0003`). Oldin zaxira
+nusxa oling (yuqoridagi birinchi buyruq) — SQLite'da `0003` ba'zi jadvallarni qayta quradi.
+
+### Dasturchi uchun: baza sxemasini o'zgartirish
+
+Modelga (`app/models.py`) ustun, jadval yoki indeks qo'shgach — migratsiya yozing:
+
+```bash
+venv/bin/alembic revision --autogenerate -m "mijozga tug'ilgan kun"
+```
+
+Hosil bo'lgan faylni (`migrations/versions/`) ko'zdan kechiring va ilovani qayta ishga tushiring. Yozish
+unutilsa, `tests/test_migrations.py` testi yiqiladi. Eski `_auto_migrate_*` funksiyalari **qotirilgan** —
+ularga yangi ustun qo'shilmaydi.
 
 ---
 
@@ -764,6 +784,10 @@ git add webapp/static/app frontend && git commit -m "Frontend: ..."
 - Ranglar va o'lchamlar faqat `styles/tokens.css` dagi o'zgaruvchilar orqali.
 - Server so'rovlari faqat `lib/api.ts` orqali (token, xatolar, oflayn shu yerda).
 - Pul — `money()`, sana — `dateTime()` / `localDate()` (`lib/format.ts`).
+- Matnlar o'zbekcha yoziladi. Ruscha tarjima — `src/lib/i18n-ru.ts` lug'atida (ekrandagi matn shu bo'yicha
+  almashtiriladi, `lib/i18n.ts`). Yangi matn qo'shsangiz, `npm run i18n:check` lug'atda yo'qlarini ko'rsatadi.
+  Tovar, mijoz nomi kabi ma'lumot ko'rsatiladigan elementga `translate="no"` qo'ying — u tarjima qilinmaydi.
+  Chek qog'ozi lotincha qoladi (termoprinter kirillni chiqarmaydi).
 
 ---
 
@@ -772,3 +796,38 @@ git add webapp/static/app frontend && git commit -m "Frontend: ..."
 - Ikonkalar: Font Awesome Free (`webapp/static/vendor/fontawesome/LICENSE.txt`)
 - Shriftlar: Plus Jakarta Sans, JetBrains Mono — SIL Open Font License
 - React, React Router, html5-qrcode — o'z litsenziyalari bo'yicha (MIT / Apache-2.0)
+
+### Avtomatik testlar
+
+Backend (pytest) — vaqtinchalik alohida bazada ishlaydi, `novapos.db` ga tegmaydi:
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+```bash
+pytest
+```
+
+Frontend (vitest) — tarozi kodi, chegirma taqsimoti, printer matni:
+
+```bash
+cd frontend && npm test
+```
+
+Kod tekshiruvi (ESLint) — React hook qoidalari (hook erta `return`dan keyin chaqirilsa, sahifa oq ekranda
+qoladi) va TypeScript xatolari:
+
+```bash
+cd frontend && npm run lint
+```
+
+Ruscha tarjima to'liqligi (lug'atda yo'q matnlar ro'yxati):
+
+```bash
+cd frontend && npm run i18n:check
+```
+
+O'zgartirishdan keyin ikkalasi ham o'tishi kerak. Testlar sotuv, qaytarish, bekor qilish,
+kassa smenasi, aralash to'lov, kirim hujjati, ta'minotchiga qaytarish va inventarizatsiya
+qoidalarini tekshiradi.

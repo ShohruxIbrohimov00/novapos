@@ -1,5 +1,5 @@
 /* ═══ AI SCAN ═══ */
-.ai-layout { display: grid; gap: var(--s4); max-width: 1100px; align-items: start; }
+.ai-layout { display: grid; gap: var(--s4); align-items: start; }
 @media (min-width: 1024px) { .ai-layout { grid-template-columns: minmax(0, 1fr) 320px; } }
 .ai-aside { display: flex; flex-direction: column; gap: var(--s4); }
 .ai-pick { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
@@ -24,7 +24,7 @@
 .ai-hist span { display: flex; flex-direction: column; }
 .ai-hist small { color: var(--text3); font-size: var(--fs-xs); }
 
-.ai-review { display: flex; flex-direction: column; gap: var(--s3); max-width: 1100px; }
+.ai-review { display: flex; flex-direction: column; gap: var(--s3); }
 .ai-sum { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text2); }
 .ai-sum b { font-size: var(--fs-lg); color: var(--text); }
 .ai-sum .tone-danger b { color: var(--danger); }
@@ -39,7 +39,7 @@
 .ai-grid { display: grid; gap: var(--s2); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 768px) { .ai-grid { grid-template-columns: 2.4fr 1.4fr 0.9fr 0.9fr 1.1fr 1.1fr 1.2fr; } }
 .ai-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.ai-f span { font-size: var(--fs-xs); font-weight: 700; color: var(--text3); }
+.ai-f > span { font-size: var(--fs-xs); font-weight: 700; color: var(--text3); }
 .ai-f .ui-input { height: 42px; padding: 0 var(--s3); }
 .ai-f select.ui-input { padding-right: 30px; background-position: right 10px center; }
 .ai-f--name { grid-column: 1 / -1; }
@@ -48,3 +48,16 @@
 .ai-done > i { font-size: 48px; color: var(--success); }
 .ai-done p { margin: 0; font-size: var(--fs-md); }
 .ai-errs { margin: 0; padding: var(--s3) var(--s3) var(--s3) var(--s6); border-radius: var(--r-md); background: var(--danger-s); color: var(--danger); text-align: left; font-size: var(--fs-sm); }
+
+/* Oylik rasm limiti */
+.ai-quota {
+  display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center;
+  padding: 10px 12px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--border); font-size: var(--fs-sm);
+}
+.ai-quota > i { color: var(--primary); }
+.ai-quota.is-out { background: var(--warning-soft, rgba(245,158,11,.12)); border-color: var(--warning, #f59e0b); }
+.ai-quota.is-out > i { color: var(--warning, #f59e0b); }
+.ai-quota__bar { grid-column: 1 / -1; height: 5px; border-radius: 99px; background: var(--surface3); overflow: hidden; }
+.ai-quota__bar > span { display: block; height: 100%; background: var(--primary); border-radius: inherit; }
+.ai-quota.is-out .ai-quota__bar > span { background: var(--warning, #f59e0b); }
+.ai-pick__btn:disabled { opacity: .45; cursor: not-allowed; }

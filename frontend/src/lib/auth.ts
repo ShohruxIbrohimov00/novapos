@@ -23,6 +23,11 @@ export function getToken(): string | null {
   return read('access_token');
 }
 
+/** Server yangi token berganda (parol/PIN o'zgardi, "hamma qurilmadan chiqish") — shu qurilma sessiyada qoladi */
+export function setToken(token: string): void {
+  try { localStorage.setItem('access_token', token); } catch { /* xotira yopiq */ }
+}
+
 export function getUser(): UserInfo | null {
   try {
     const raw = read('user_info');

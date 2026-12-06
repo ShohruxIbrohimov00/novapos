@@ -5,18 +5,19 @@ ENVIRONMENT=test bo'lsa barcha limitlar o'chiriladi.
 """
 
 from slowapi import Limiter
-from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from fastapi import Request
 from fastapi.responses import JSONResponse
 import os
+
+from app.security import client_ip
 
 ENVIRONMENT = os.getenv("ENVIRONMENT", "development")
 IS_TEST     = ENVIRONMENT == "test"
 
 # ─── Limiter instance ─────────────────────────────────────────
 limiter = Limiter(
-    key_func       = get_remote_address,
+    key_func       = client_ip,          # proksi orqasida ham asl IP
     default_limits = ["200/minute"],
     enabled        = not IS_TEST,   # ← test muhitida TO'LIQ O'CHIRILADI
 )

@@ -25,7 +25,7 @@ from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 load_dotenv()
 
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -34,7 +34,7 @@ from fastapi.exceptions import RequestValidationError
 
 from app.database import init_db, check_db_health, SessionLocal
 from app.websocket_manager import ws_manager, WSEvent
-from app.dependencies import decode_ws_token
+from app.dependencies import decode_ws_token, require_admin
 from app.rate_limiter import limiter, rate_limit_handler
 from app.timezone_utils import now_tashkent
 from slowapi.errors import RateLimitExceeded
@@ -44,8 +44,8 @@ from app.api import (
     customers, suppliers, subscriptions,
     superadmin, employees, stores,
 )
-from app.api import ai_scan
-from app import models, crud
+from app.api import ai_scan, shifts, stock_docs, audit as audit_api
+from app import models, crud, security, errors
 
 # ─── Logging ──────────────────────────────────────────────────
 logging.basicConfig(
@@ -57,8 +57,11 @@ logger = logging.getLogger(__name__)
 
 # ─── Environment ──────────────────────────────────────────────
 ENVIRONMENT   = os.getenv("ENVIRONMENT", "development")
-ALLOWED_HOSTS = os.getenv("ALLOWED_ORIGINS", "*").split(",")
+ALLOWED_HOSTS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 IS_PRODUCTION = ENVIRONMENT == "production"
+# ✅ Production: CORS faqat aniq sayt(lar)ga — "*" yoki bo'sh bo'lsa server ishga tushmaydi
+if IS_PRODUCTION and (not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS):
+    raise RuntimeError("ALLOWED_ORIGINS .env da sayt manzili bilan berilishi shart (masalan: https://pos.sizningdomen.uz)")
 
 # ─── Paths ────────────────────────────────────────────────────
 BASE_DIR   = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -95,6 +98,12 @@ def create_initial_superadmin() -> None:
     if not username or not password:
         logger.warning("⚠️ SUPERADMIN_USERNAME yoki SUPERADMIN_PASSWORD .env da topilmadi")
         return
+    weak = security.password_problem(password, username)
+    if weak:
+        if IS_PRODUCTION:
+            # ✅ Hamma do'konlarni boshqaradigan hisob — oddiy parol bilan internetga chiqmasin
+            raise RuntimeError(f"SUPERADMIN_PASSWORD kuchsiz: {weak}. .env da kuchli parol qo'ying.")
+        logger.warning(f"⚠️  SUPERADMIN_PASSWORD kuchsiz ({weak}) — serverga chiqarishdan oldin almashtiring")
 
     db = SessionLocal()
     try:
@@ -175,16 +184,37 @@ app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
 app.add_middleware(
     CORSMiddleware,
     allow_origins     = ["*"] if not IS_PRODUCTION else ALLOWED_HOSTS,
-    allow_credentials = True,
+    allow_credentials = False,          # cookie ishlatilmaydi — token sarlavhada
     allow_methods     = ["*"],
     allow_headers     = ["*"],
 )
 
 
+# ─── So'rov hajmi chegarasi (katta so'rov bilan serverni qotirib bo'lmasin) ───
+MAX_BODY = 15 * 1024 * 1024     # eng katta yuklash — AI uchun rasm (10 MB) + zaxira
+
+
+@app.middleware("http")
+async def limit_body_size(request: Request, call_next):
+    length = request.headers.get("content-length")
+    if length and length.isdigit() and int(length) > MAX_BODY:
+        return JSONResponse(status_code=413, content={"detail": "So'rov juda katta (ko'pi bilan 15 MB)"})
+    return await call_next(request)
+
+
+# Ilova sahifalari uchun CSP: skript va uslublar faqat o'z serverimizdan (inline — mavzu/kirish tekshiruvi uchun),
+# ulanish — o'z serverimiz va QZ Tray (kompyuterdagi printer dasturi)
+_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; "
+        "connect-src 'self' ws: wss: wss://localhost:8181 ws://localhost:8182; worker-src 'self'; "
+        "frame-src 'self' about:; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'")
+
 # ─── Xavfsizlik sarlavhalari ──────────────────────────────────
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
+    if "text/html" in response.headers.get("content-type", ""):
+        response.headers.setdefault("Content-Security-Policy", _CSP)
     h = response.headers
     h.setdefault("X-Content-Type-Options", "nosniff")
     h.setdefault("X-Frame-Options", "SAMEORIGIN")
@@ -198,32 +228,8 @@ async def security_headers(request: Request, call_next):
     return response
 
 
-# ─── Global Exception Handlers ────────────────────────────────
-@app.exception_handler(RequestValidationError)
-async def validation_exception_handler(request: Request, exc: RequestValidationError):
-    errors = []
-    for err in exc.errors():
-        field = " → ".join(str(x) for x in err["loc"])
-        errors.append(f"{field}: {err['msg']}")
-    return JSONResponse(
-        status_code=422,
-        content={"detail": "; ".join(errors)},
-    )
-
-@app.exception_handler(HTTPException)
-async def http_exception_handler(request: Request, exc: HTTPException):
-    return JSONResponse(
-        status_code=exc.status_code,
-        content={"detail": exc.detail},
-    )
-
-@app.exception_handler(Exception)
-async def general_exception_handler(request: Request, exc: Exception):
-    logger.error(f"Unhandled error on {request.url}: {exc}", exc_info=True)
-    return JSONResponse(
-        status_code=500,
-        content={"detail": "Server xatosi yuz berdi"},
-    )
+# ─── Xato javoblari — bitta format: {"detail": ..., "code": ...} (app/errors.py) ───
+errors.install(app)
 
 
 # ─── Static & Templates ───────────────────────────────────────
@@ -282,6 +288,17 @@ async def websocket_endpoint(websocket: WebSocket, store_id: int):
     employee_id   = payload["employee_id"]
     employee_name = payload["full_name"]
     role          = payload["role"]
+
+    # ✅ Xodim bloklangan yoki parol o'zgargan bo'lsa — eski token bilan ulanib bo'lmaydi
+    _db = SessionLocal()
+    try:
+        _emp = _db.query(models.Employee).filter(models.Employee.id == employee_id).first()
+        _ok = bool(_emp and _emp.is_active and int(_emp.token_version or 0) == payload.get("tv", 0))
+    finally:
+        _db.close()
+    if not _ok:
+        await websocket.close(code=4003, reason="Sessiya tugagan")
+        return
 
     conn = await ws_manager.connect(
         websocket     = websocket,
@@ -355,12 +372,17 @@ app.include_router(products.router,      prefix="/api/products",      tags=["Pro
 app.include_router(sales.router,         prefix="/api/sales",         tags=["Sales"])
 app.include_router(customers.router,     prefix="/api/customers",     tags=["Customers"])
 app.include_router(reports.router,       prefix="/api/reports",       tags=["Reports"])
-app.include_router(suppliers.router,     prefix="/api/suppliers",     tags=["Suppliers"])
+# Ombor hujjatlari, ta'minotchilar, AI skan — faqat do'kon egasi (kassir tannarx va qarzlarni ko'rmaydi)
+_ADMIN = [Depends(require_admin)]
+app.include_router(suppliers.router,     prefix="/api/suppliers",     tags=["Suppliers"], dependencies=_ADMIN)
 app.include_router(subscriptions.router, prefix="/api/subscriptions", tags=["Subscriptions"])
 app.include_router(superadmin.router,    prefix="/api/superadmin",    tags=["Superadmin"])
 app.include_router(employees.router,     prefix="/api/employees",     tags=["Employees"])
 app.include_router(stores.router,        prefix="/api/stores",        tags=["Stores"])
-app.include_router(ai_scan.router,       prefix="/api/ai",            tags=["AI Scan"])
+app.include_router(ai_scan.router,       prefix="/api/ai",            tags=["AI Scan"], dependencies=_ADMIN)
+app.include_router(shifts.router,        prefix="/api/shifts",        tags=["Shifts"])
+app.include_router(stock_docs.router,    prefix="/api/stock",         tags=["Stock documents"], dependencies=_ADMIN)
+app.include_router(audit_api.router,     prefix="/api/audit",         tags=["Audit"])
 
 
 # ============================================

@@ -70,3 +70,25 @@ export async function api<T = unknown>(path: string, method: Method = 'GET', bod
   if (!res.ok) throw new ApiError(detailToMessage(data?.detail ?? data), res.status);
   return data as T;
 }
+
+/** Faylni yuklab olish (masalan, Excel hisobot): token bilan so'raladi, brauzer faylni saqlaydi */
+export async function download(path: string, fallbackName: string): Promise<void> {
+  if (!navigator.onLine) throw new ApiError("Internet aloqasi yo'q", 0, true);
+  const token = getToken();
+  let res: Response;
+  try {
+    res = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
+  } catch {
+    throw new ApiError("Internet aloqasi yo'q", 0, true);
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(detailToMessage(data?.detail ?? data), res.status);
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}

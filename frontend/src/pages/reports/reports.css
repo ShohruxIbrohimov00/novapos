@@ -5,9 +5,10 @@
 .rp-hint { margin: 0; font-size: var(--fs-xs); color: var(--text3); line-height: 1.5; }
 .rp-empty { margin: 0; padding: var(--s6) 0; text-align: center; color: var(--text3); }
 
-.rp-overview { display: grid; gap: var(--s4); max-width: 1280px; }
-@media (min-width: 1100px) {
-  .rp-overview { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+.rp-overview { display: grid; gap: var(--s4); }
+/* Planshet (yotiq) va kompyuter: pul va holat yonma-yon, butun kenglik ishlatiladi */
+@media (min-width: 1024px) {
+  .rp-overview { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: var(--s5); }
   .rp-kpis--main, .rp-top { grid-column: 1 / -1; }
 }
 
@@ -50,7 +51,8 @@
 .rp-state small { font-size: var(--fs-xs); color: var(--text3); font-weight: 600; }
 
 .rp-toplist { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
-@media (min-width: 1100px) { .rp-toplist { grid-template-columns: 1fr 1fr; column-gap: var(--s6); } }
+@media (min-width: 1024px) { .rp-toplist { grid-template-columns: 1fr 1fr; column-gap: var(--s6); } }
+@media (min-width: 1600px) { .rp-toplist { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .rp-toplist li { display: flex; gap: var(--s3); align-items: flex-start; min-width: 0; }
 .rp-rank { width: 26px; height: 26px; flex-shrink: 0; border-radius: 8px; background: var(--primary-s); color: var(--primary); font-weight: 900; font-size: var(--fs-xs); display: flex; align-items: center; justify-content: center; }
 .rp-toplist li:nth-child(-n+3) .rp-rank { background: var(--primary); color: #fff; }
@@ -65,7 +67,7 @@
 .rp-link { justify-self: start; border: none; background: none; color: var(--primary); font-weight: 800; padding: var(--s2) 0; }
 
 /* Bo'limlar */
-.rp-section { display: flex; flex-direction: column; gap: var(--s3); max-width: 980px; }
+.rp-section { display: flex; flex-direction: column; gap: var(--s3); }
 .rp-sumbar { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s4); border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--border); }
 .rp-sumbar > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .rp-sumbar span { font-size: var(--fs-sm); color: var(--text3); font-weight: 700; }
@@ -99,3 +101,60 @@
   .rp-kpis--main .rp-kpi { padding: var(--s3); }
   .rp-kpis--main .rp-kpi:not(.rp-kpi--main) .rp-kpi__value { font-size: var(--fs-lg); }
 }
+
+/* ── Jurnal ── */
+.au-filters { display: grid; gap: var(--s2); grid-template-columns: 1fr; }
+@media (min-width: 768px) { .au-filters { grid-template-columns: 260px 220px minmax(0, 1fr); } }
+.au-filters .ui-select, .au-filters .ui-input { height: 44px; }
+.au-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.au-list li { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); }
+.au-list li.is-alert { border-left: 3px solid var(--danger); }
+.au-row {
+  width: 100%; display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); text-align: left;
+  border: none; background: none; color: var(--text); font: inherit; cursor: pointer;
+}
+.au-row:disabled { cursor: default; opacity: 1; }
+.au-row__ico {
+  flex-shrink: 0; width: 36px; height: 36px; border-radius: var(--r-sm); display: flex; align-items: center; justify-content: center;
+  background: var(--surface2); color: var(--text2);
+}
+.au-list li.is-alert .au-row__ico { background: var(--danger-s); color: var(--danger); }
+.au-row__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.au-row__main b { font-weight: 700; overflow-wrap: anywhere; }
+.au-row__main small { color: var(--text3); font-size: var(--fs-xs); font-weight: 600; }
+.au-row__chev { color: var(--text3); font-size: 12px; }
+.au-details { margin: 0; padding: 0 var(--s4) var(--s3) calc(36px + var(--s3) + var(--s4)); display: grid; gap: 4px; font-size: var(--fs-sm); }
+.au-details > div { display: flex; gap: var(--s3); }
+.au-details dt { color: var(--text3); min-width: 140px; }
+.au-details dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Yuqori panel: telefonda [Bo'lim ▾] [Davr ▾], kompyuterda tablar + davr */
+.ui-select.rp-secsel { flex: 1; min-width: 0; height: 44px; }
+.rp-tabs { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.rp-now { flex-shrink: 0; font-size: var(--fs-sm); font-weight: 700; color: var(--text3); }
+
+/* Smenalar ro'yxati — mijozlar uslubida */
+.sf-list { list-style: none; margin: 0 0 var(--s4); padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.sf-list li + li { border-top: 1px solid var(--border); }
+.sf-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: none; background: none; text-align: left; font: inherit; color: var(--text); cursor: pointer; }
+.sf-row:hover { background: var(--surface2); }
+.sf-row.is-open { box-shadow: inset 3px 0 0 var(--success); }
+.sf-ava { flex-shrink: 0; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--primary-s); color: var(--primary); font-weight: 900; }
+.sf-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sf-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sf-top b { font-size: 15px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-badge { flex-shrink: 0; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+.sf-badge.is-open { background: var(--success-s); color: var(--success); }
+.sf-badge.is-closed { background: var(--surface3); color: var(--text2); }
+.sf-time { font-size: 13px; font-weight: 700; color: var(--text2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-dur { color: var(--text3); font-weight: 600; }
+.sf-meta { font-size: 12px; color: var(--text3); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.sf-r { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-variant-numeric: tabular-nums; }
+.sf-r b { font-size: 15px; font-weight: 900; }
+.sf-diff { font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: var(--surface3); color: var(--text2); white-space: nowrap; }
+.sf-diff.is-short { background: var(--danger-s); color: var(--danger); }
+.sf-diff.is-over { background: var(--warning-s); color: var(--warning); }
+.sf-diff.is-ok { background: var(--success-s); color: var(--success); }
+@media (max-width: 380px) { .sf-ava { display: none; } }
+.rp-xls { flex-shrink: 0; color: #1d6f42; }
+[data-theme='dark'] .rp-xls { color: #4cc38a; }

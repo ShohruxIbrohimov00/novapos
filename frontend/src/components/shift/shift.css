@@ -1,0 +1,92 @@
+/* Kassa smenasi: hisobot, oyna, kassadagi tugma */
+.sh-report { display: flex; flex-direction: column; gap: var(--s4); }
+.sh-report__meta { margin: 0; color: var(--text2); font-size: var(--fs-sm); }
+.sh-report__h {
+  display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s2);
+  font-size: var(--fs-sm); font-weight: 800; color: var(--text2); text-transform: uppercase; letter-spacing: .03em;
+}
+.sh-report__note { margin: 0; padding: var(--s3); border-radius: var(--r-sm); background: var(--surface2); color: var(--text2); font-size: var(--fs-sm); }
+.sh-report .tone-success { color: var(--success); }
+.sh-report .tone-danger { color: var(--danger); }
+
+.sh-lines { margin: 0; display: flex; flex-direction: column; }
+.sh-lines > div {
+  display: flex; justify-content: space-between; gap: var(--s3); padding: 7px 0;
+  border-bottom: 1px dashed var(--border); font-size: var(--fs-md);
+}
+.sh-lines dt { color: var(--text2); min-width: 0; }
+.sh-lines dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sh-lines__total { border-bottom: none !important; }
+.sh-lines__total dt { color: var(--text); font-weight: 800; }
+.sh-lines__total dd { font-size: var(--fs-lg); font-weight: 900; color: var(--primary); }
+
+.sh-diff {
+  display: flex; justify-content: space-between; align-items: center; gap: var(--s3);
+  margin-top: var(--s2); padding: var(--s3) var(--s4); border-radius: var(--r-md); font-size: var(--fs-md);
+}
+.sh-diff.is-ok    { background: var(--success-s); color: var(--success); }
+.sh-diff.is-short { background: var(--danger-s);  color: var(--danger); }
+.sh-diff.is-over  { background: var(--warning-s); color: var(--warning); }
+.sh-diff span { color: var(--text2); }
+
+.sh-moves { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sh-moves li { display: flex; justify-content: space-between; gap: var(--s3); padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: var(--fs-sm); }
+.sh-moves li span { color: var(--text2); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.sh-body { margin-top: var(--s4); }
+.sh-form { display: flex; flex-direction: column; gap: var(--s3); }
+.sh-help { margin: var(--s3) 0 0; color: var(--text2); font-size: var(--fs-sm); }
+.sh-form .sh-help { margin: 0; }
+
+/* Kassa yuqori panelidagi smena tugmasi */
+.sh-chip {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 var(--s3);
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface2);
+  color: var(--text2); font: inherit; font-size: var(--fs-sm); font-weight: 800; cursor: pointer; white-space: nowrap;
+}
+.sh-chip:hover { background: var(--surface3); color: var(--text); }
+.sh-chip.is-open { border-color: transparent; background: var(--primary-s); color: var(--primary); }
+.sh-chip.is-closed { border-color: transparent; background: var(--warning-s); color: var(--warning); }
+.sh-chip__label { display: none; }
+@media (min-width: 1200px) { .sh-chip__label { display: inline; } }
+
+/* Smenalar ro'yxati (hisobot) */
+.sh-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.sh-row {
+  width: 100%; display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); text-align: left;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
+}
+.sh-row:hover { border-color: var(--border2); }
+.sh-row__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sh-row__main small { color: var(--text2); font-size: var(--fs-sm); }
+.sh-row__sum { text-align: right; display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums; }
+.sh-row__sum b { font-weight: 800; }
+.sh-row__sum small { font-size: var(--fs-sm); font-weight: 700; }
+.sh-row__sum .is-short { color: var(--danger); }
+.sh-row__sum .is-over { color: var(--warning); }
+.sh-row__sum .is-ok { color: var(--success); }
+
+/* "Kassadan to'landi" belgisi */
+.sh-cash {
+  display: flex; align-items: flex-start; gap: var(--s3); padding: var(--s3); cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface);
+}
+.sh-cash input { width: 20px; height: 20px; margin-top: 2px; flex-shrink: 0; accent-color: var(--primary); cursor: pointer; }
+.sh-cash span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sh-cash b { font-weight: 800; font-size: var(--fs-sm); }
+.sh-cash small { color: var(--text3); font-size: var(--fs-xs); font-weight: 600; }
+.sh-cash.is-off { opacity: .65; cursor: default; }
+.sh-cash.is-short { border-color: var(--danger); }
+.sh-cash.is-short small { color: var(--danger); }
+
+/* Smena amallari — ikonkali tugmalar */
+.sh-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.sh-actions button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 60px; padding: 6px 2px;
+  border: 1.5px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text2);
+  font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; touch-action: manipulation;
+}
+.sh-actions button i { font-size: 19px; }
+.sh-actions button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.sh-actions button[aria-pressed='true'] { border-color: var(--primary); background: var(--primary-s); color: var(--primary); }
+.sh-actions button.is-danger[aria-pressed='true'] { border-color: var(--danger); background: var(--danger-s); color: var(--danger); }

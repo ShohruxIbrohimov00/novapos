@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { getUser } from '@/lib/auth';
-import { Button, Field, useToast } from '@/components/ui';
-import { printText, reloadPrinterSettings } from '@/pages/pos/receipt';
+import { Button, Field, Select, useToast } from '@/components/ui';
+import { forgetBluetoothPrinter, getPrinterSettings, listQZPrinters, printText, savePrinterSettings, type PrintMethod } from '@/lib/printer';
+import { receiptFooter } from '@/pages/pos/receipt';
 
-type Method = 'auto' | 'rawbt' | 'bluetooth' | 'qztray' | 'browser';
+type Method = PrintMethod;
 
 const METHODS: { value: Method; icon: string; title: string; text: string }[] = [
   { value: 'auto', icon: 'fa-wand-magic-sparkles', title: 'Avtomatik', text: 'Qurilmaga qarab o\'zi tanlaydi' },
@@ -11,11 +12,10 @@ const METHODS: { value: Method; icon: string; title: string; text: string }[] = 
   { value: 'bluetooth', icon: 'fa-bluetooth-b', title: 'Bluetooth', text: 'Chrome: printerga to\'g\'ridan-to\'g\'ri ulanish' },
   { value: 'qztray', icon: 'fa-desktop', title: 'QZ Tray', text: 'Kompyuter + USB printer (QZ Tray dasturi kerak)' },
   { value: 'browser', icon: 'fa-print', title: 'Brauzer', text: 'Oddiy chop etish oynasi' },
+  { value: 'share', icon: 'fa-share-nodes', title: 'Ulashish', text: "iPhone: chekni printer ilovasiga yoki messenjerga yuborish" },
 ];
 
-interface PrinterSettings { method?: string; paper_width?: number; bt_device_name?: string | null; [k: string]: unknown }
-
-function read(): PrinterSettings { try { return JSON.parse(localStorage.getItem('printer_settings') || '{}'); } catch { return {}; } }
+const read = getPrinterSettings;
 const ls = (k: string) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } };
 
 export function Printer() {
@@ -24,20 +24,22 @@ export function Printer() {
   const [method, setMethod] = useState<Method>((METHODS.some((m) => m.value === s0.method) ? s0.method : 'auto') as Method);
   const [paper, setPaper] = useState<number>(s0.paper_width === 48 ? 48 : 32);
   const [name, setName] = useState(() => ls('receipt_store_name') || getUser()?.store_name || '');
-  const [footer, setFooter] = useState(() => ls('receipt_footer') || 'Rahmat! Yana keling!');
+  const [footer, setFooter] = useState(receiptFooter);
+  const [qzPrinter, setQzPrinter] = useState<string>(s0.qz_printer_name ?? '');
+  const [qzList, setQzList] = useState<string[] | null>(null);
+  const [qzBusy, setQzBusy] = useState(false);
+  const [btName, setBtName] = useState(s0.bt_device_name ?? '');
   const [saved, setSaved] = useState(true);
   const [testing, setTesting] = useState(false);
-  useEffect(() => { setSaved(false); }, [method, paper, name, footer]);
+  useEffect(() => { setSaved(false); }, [method, paper, name, footer, qzPrinter]);
   useEffect(() => { setSaved(true); }, []);   // birinchi chizishda "saqlanmagan" deb belgilanmasin
 
   const save = (quiet = false) => {
     try {
-      localStorage.setItem('printer_settings', JSON.stringify({ ...read(), method, paper_width: paper }));
+      savePrinterSettings({ method, paper_width: paper, qz_printer_name: qzPrinter || null });
       localStorage.setItem('receipt_store_name', name.trim());
       localStorage.setItem('receipt_footer', footer.trim());
     } catch { toast.show('Brauzer xotirasi yopiq — saqlanmadi', 'error'); return; }
-    // Sahifada yuklangan printer moduli yangi sozlamani darhol olsin
-    reloadPrinterSettings();
     setSaved(true);
     if (!quiet) toast.show('Printer sozlamalari saqlandi', 'success');
   };
@@ -51,8 +53,15 @@ export function Printer() {
     const line = '-'.repeat(W);
     const txt = [c((name || 'NovaPOS').toUpperCase().slice(0, W)), c('SINOV CHEKI'), line, 'Non', lr('  2 x 2 000', '4 000'), 'Cola 1L', lr('  1 x 10 000', '10 000'),
       line, lr('JAMI:', "14 000 so'm"), line, c((footer || '').slice(0, W)), '', ''].join('\n');
-    try { await printText(txt); } catch (e) { toast.show((e as Error).message || 'Chop etilmadi', 'error'); }
-    finally { setTesting(false); }
+    try { toast.show(await printText(txt), 'success'); } catch (e) { toast.show((e as Error).message || 'Chop etilmadi', 'error'); }
+    finally { setTesting(false); setBtName(read().bt_device_name ?? ''); }
+  };
+
+  const findQZ = async () => {
+    setQzBusy(true);
+    try { setQzList(await listQZPrinters()); }
+    catch (e) { toast.show((e as Error).message, 'error'); }
+    finally { setQzBusy(false); }
   };
 
   return (
@@ -66,7 +75,25 @@ export function Printer() {
           </button>
         ))}
       </div>
-      {method === 'bluetooth' && <p className="st-muted">"Sinov cheki" bosilganda printer tanlash oynasi chiqadi. {s0.bt_device_name && <>Oxirgi printer: <b>{s0.bt_device_name}</b></>}</p>}
+      {method === 'bluetooth' && (
+        <div className="st-muted">
+          {btName ? <>Printer: <b>{btName}</b>{' '}
+            <button type="button" className="st-link" onClick={() => { forgetBluetoothPrinter(); setBtName(''); }}>Boshqa printer tanlash</button></>
+            : '"Sinov cheki" bosilganda printer tanlash oynasi chiqadi.'}
+        </div>
+      )}
+      {method === 'qztray' && (
+        <div className="st-qz">
+          {qzList ? (
+            <Select<string> label="Printer" value={qzPrinter} onChange={setQzPrinter}
+                    options={[{ value: '', label: 'Kompyuterdagi asosiy printer' }, ...qzList.map((p) => ({ value: p, label: p }))]} />
+          ) : (
+            <p className="st-muted">{qzPrinter ? <>Printer: <b>{qzPrinter}</b>. </> : 'Kompyuterdagi asosiy printer ishlatiladi. '}
+              QZ Tray o'rnatilmagan bo'lsa: <a href="https://qz.io/download" target="_blank" rel="noopener noreferrer">qz.io/download</a></p>
+          )}
+          <Button variant="ghost" size="sm" icon="fa-magnifying-glass" loading={qzBusy} onClick={findQZ}>Printerlarni topish</Button>
+        </div>
+      )}
       <div className="ui-field">
         <span className="ui-field__label">Qog'oz kengligi</span>
         <div className="pf-seg" role="radiogroup" aria-label="Qog'oz kengligi">

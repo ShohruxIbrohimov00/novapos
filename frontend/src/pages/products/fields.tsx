@@ -2,18 +2,26 @@ import { useId, useState } from 'react';
 import { cleanNumInput, money, parseNum, qty as fmtQty } from '@/lib/format';
 import { UNITS, type Category, type Unit } from '@/lib/products';
 import { CameraScanner } from '@/components/CameraScanner';
-import { Field, IconButton, type FieldProps } from '@/components/ui';
+import { Field, IconButton, Select, type FieldProps } from '@/components/ui';
 import { CategoriesModal } from './CategoriesModal';
 
 /** Son maydoni: telefonda raqamli klaviatura, vergul ham qabul qilinadi, pul bo'lsa ostida "12 500 so'm" */
+/** "12500.5" → "12 500.5" (butun qism uch xonadan) */
+function groupDigits(v: string): string {
+  if (!v) return v;
+  const [int, frac] = v.split('.');
+  const g = int.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return frac !== undefined ? `${g}.${frac}` : g;
+}
+
 export function NumField({ value, onValue, isMoney, decimals = true, hint, ...rest }:
   Omit<FieldProps, 'value' | 'onChange'> & { value: string; onValue: (v: string) => void; isMoney?: boolean; decimals?: boolean }) {
-  const n = parseNum(value);
-  const auto = isMoney && n >= 1000 ? money(n) : undefined;
+  // Summa maydonning o'zida guruhlanadi ("9 500") — ostida takror yozish shart emas (joy tejaladi)
+  const shown = isMoney ? groupDigits(value) : value;
   return (
-    <Field inputMode={decimals ? 'decimal' : 'numeric'} autoComplete="off" value={value}
+    <Field inputMode={decimals ? 'decimal' : 'numeric'} autoComplete="off" value={shown}
            onChange={(e) => onValue(cleanNumInput(e.target.value, decimals))}
-           hint={hint ?? auto} {...rest} />
+           hint={hint} {...rest} />
   );
 }
 
@@ -36,10 +44,13 @@ export function CategorySelect({ value, onChange, categories, onCreated }:
     <div className="ui-field">
       <label className="ui-field__label" htmlFor={id}>Kategoriya</label>
       <div className="pf-row">
-        <select id={id} className="ui-input" value={value ?? ''} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
-          <option value="">— Kategoriyasiz —</option>
-          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+        <Select<number | null> bare id={id} aria-label="Kategoriya" value={value} onChange={onChange} placeholder="Kategoriyasiz"
+                options={[{ value: null, label: 'Kategoriyasiz' }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
+                footer={(close) => (
+                  <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => { close(); setOpen(true); }}>
+                    <i className="fa-solid fa-plus" aria-hidden="true" /> Yangi kategoriya
+                  </button>
+                )} />
         <IconButton icon="fa-plus" label="Yangi kategoriya" className="pf-sqbtn" onClick={() => setOpen(true)} />
       </div>
       <CategoriesModal open={open} onClose={() => setOpen(false)} categories={categories} onChanged={onCreated}

@@ -16,7 +16,7 @@ Tuzatilgan muammolar:
 
 from __future__ import annotations
 
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy import and_, or_, func, desc
 from typing import List, Optional
 from datetime import datetime, timedelta
@@ -27,6 +27,8 @@ import hmac
 import logging
 
 from app import models, schemas
+from app.money import som
+from app.database import lock_store, next_receipt_seq
 from app.timezone_utils import now_tashkent, start_of_day, end_of_day, to_tashkent
 from passlib.context import CryptContext
 
@@ -89,11 +91,11 @@ def verify_pin(plain: str, hashed: str) -> bool:
         return False
 
 
-def _generate_receipt_number() -> str:
-    """CH-XXXXXXXX (8 belgi)"""
-    chars = string.ascii_uppercase + string.digits
-    rand  = "".join(random.choices(chars, k=8))
-    return f"CH-{rand}"
+def receipt_label(sale) -> str:
+    """Chekda ko'rsatiladigan raqam: do'kon ichidagi tartib raqami (1, 2, 3...)."""
+    if getattr(sale, "receipt_seq", None):
+        return str(sale.receipt_seq)
+    return (sale.receipt_number or "").replace("CH-", "")
 
 
 def _safe_val(v) -> str:
@@ -291,7 +293,7 @@ def create_product(db: Session, data: schemas.ProductCreate, store_id: int,
             supply_type       = models.SupplyType.initial,   # ← kirim tarixida 'Boshlang'ich qoldiq'
             quantity_received = product.quantity,
             supply_price      = product.price_in,
-            total_cost        = round(product.quantity * product.price_in, 2),
+            total_cost        = som(product.quantity * product.price_in),
             is_paid           = True,
             notes             = "Mahsulot qo'shilganda boshlang'ich qoldiq",
             created_by        = created_by,
@@ -411,6 +413,7 @@ def adjust_stock(
     Inventarizatsiya — qoldiqni to'g'rilash.
     ✅ SupplyBatch ham yoziladi (kirim tarixida ko'rinish uchun, supply_type=adjust)
     """
+    lock_store(db, store_id)
     product = get_product(db, product_id)
     if not product:
         raise ValueError("Mahsulot topilmadi")
@@ -428,6 +431,7 @@ def adjust_stock(
         reason       = reason,
         notes        = notes,
         created_by   = employee_id,
+        cost_price   = som(float(product.price_in or 0)),
     )
     db.add(adj)
 
@@ -440,7 +444,7 @@ def adjust_stock(
             supply_type       = models.SupplyType.adjust,
             quantity_received = diff,
             supply_price      = product.price_in,
-            total_cost        = round(diff * product.price_in, 2),
+            total_cost        = som(diff * product.price_in),
             is_paid           = True,
             notes             = notes or (reason.value if hasattr(reason, "value") else reason) or "Inventarizatsiya tuzatish",
             created_by        = employee_id,
@@ -472,6 +476,7 @@ def create_sale(
     sale_data:   schemas.SaleCreate,
     employee_id: int,
     can_sell_below_cost: bool = False,
+    shift_id: Optional[int] = None,
 ) -> models.Sale:
     """
     Sotuv yaratish.
@@ -481,52 +486,93 @@ def create_sale(
     ✅ Toshkent vaqti
     """
 
+    # ✅ Shu do'kon sotuvlari navbat bilan: ikki kassa bir vaqtda sotsa ham qoldiq va chek raqami to'g'ri
+    lock_store(db, sale_data.store_id)
+    dup = find_sale_by_client_uid(db, sale_data.store_id, sale_data.client_uid)
+    if dup:
+        return dup                      # oflayn navbat qayta yubordi — ikki marta yozilmaydi
+
+    # can_sell_below_cost = admin. Admin narxni o'zgartira oladi va tannarxdan arzon sota oladi.
+    is_admin   = can_sell_below_cost
+    is_offline = bool(sale_data.is_offline)
+    # Kassir chegirmasi chegarasi (do'kon sozlamasi; None — cheklanmagan)
+    disc_limit = db.query(models.Store.max_cashier_discount).filter(models.Store.id == sale_data.store_id).scalar()
+    method     = _safe_val(sale_data.payment_method)
+
     # ── 1. Mahsulotlarni tekshirish ──────────────────────────
     items_data   = []
     total_amount = 0.0
     total_cost   = 0.0
     total_profit = 0.0
+    need:     dict[int, float]          = {}   # bitta tovar bir necha qatorda bo'lsa — jami miqdor
+    # Hamma tovar — bitta so'rovda (har qator uchun alohida emas)
+    ids = {i.product_id for i in sale_data.items}
+    products: dict[int, models.Product] = {p.id: p for p in db.query(models.Product).filter(
+        models.Product.id.in_(ids), models.Product.is_deleted == False).all()} if ids else {}
 
     for item in sale_data.items:
-        product = get_product(db, item.product_id)
+        product = products.get(item.product_id)
         # ✅ Mahsulot aynan shu do'konniki va o'chirilmagan bo'lishi shart
         if (not product
                 or product.store_id != sale_data.store_id
                 or getattr(product, "is_deleted", False)):
             raise ValueError(f"Mahsulot topilmadi: ID={item.product_id}")
+        products[product.id] = product
 
         qty = round(float(item.quantity), 3)
+        if qty <= 0:
+            raise ValueError(f"'{product.name}': miqdor juda kichik (kamida 0.001)")
+        if (not is_offline and _safe_val(product.unit_type) in ("dona", "blok")
+                and qty != int(qty)):
+            raise ValueError(f"'{product.name}' faqat butun sonda sotiladi")
+        need[product.id] = round(need.get(product.id, 0.0) + qty, 3)
 
-        # Oflayn sotuv allaqachon bo'lib o'tgan (tovar mijozda) — qoldiq yetmasa ham
-        # yoziladi (qoldiq minusga tushadi, inventarizatsiyada ko'rinadi).
-        if not sale_data.is_offline and round(product.quantity, 3) < qty:
-            raise ValueError(
-                f"'{product.name}' yetarli emas: omborda {product.quantity:g} ta, "
-                f"savatda {qty:g} ta"
-            )
-
-        unit_price      = round(float(item.price_out if item.price_out is not None else product.price_out), 2)
+        # ✅ Narx serverdagi narx bo'yicha. Kassir narxni o'zgartira olmaydi — savatdagi narx
+        # eskirgan bo'lsa (admin narxni o'zgartirgan) sotuv to'xtatiladi.
+        list_price = som(float(product.price_out or 0))
+        unit_price = list_price if item.price_out is None else som(float(item.price_out))
         if unit_price < 0:
             raise ValueError("Narx manfiy bo'lishi mumkin emas")
-        # ✅ Kassir tovarni tannarxdan arzon sota olmaydi (faqat admin)
-        if (not can_sell_below_cost and not sale_data.is_offline
-                and unit_price < round(float(product.price_in or 0), 2)):
+        if not is_admin and not is_offline and abs(unit_price - list_price) > 0.01:
             raise ValueError(
-                f"'{product.name}' narxi tannarxdan ({product.price_in:,.0f}) past. "
+                f"'{product.name}' narxi o'zgargan: endi {list_price:,.0f} so'm. "
+                f"Savatdagi narxni yangilang."
+            )
+
+        subtotal        = som(qty * unit_price)
+        if item.discount_amount is not None:
+            # Chegirma so'mda (qator chegirmasi + chek chegirmasining ulushi)
+            discount_amount = som(min(float(item.discount_amount), subtotal))
+            discount_pct    = round(discount_amount / subtotal * 100, 2) if subtotal else 0.0
+        else:
+            discount_pct    = round(float(getattr(item, "discount_percent", 0) or 0), 2)
+            discount_amount = som(subtotal * discount_pct / 100)
+        final_amount    = som(subtotal - discount_amount)
+
+        # ✅ Kassir chegirmasi — do'kon belgilagan foizdan oshmasin (yaxlitlash uchun 0.5% bardosh)
+        if (not is_admin and not is_offline and disc_limit is not None and subtotal > 0
+                and discount_amount / subtotal * 100 > float(disc_limit) + 0.5):
+            raise ValueError(
+                f"'{product.name}': chegirma {discount_amount / subtotal * 100:.0f}% — "
+                f"kassir ko'pi bilan {float(disc_limit):g}% bera oladi. Kattaroq chegirmani admin beradi."
+            )
+
+        # ✅ Kassir tovarni tannarxdan arzon sota olmaydi — CHEGIRMADAN KEYINGI narx tekshiriladi
+        cost_unit = som(float(product.price_in or 0))
+        if (not is_admin and not is_offline
+                and final_amount + 0.01 < som(cost_unit * qty)):
+            raise ValueError(
+                f"'{product.name}' chegirma bilan tannarxdan ({cost_unit:,.0f}) arzon bo'lib qoldi. "
                 f"Bunday narxda faqat admin sota oladi."
             )
-        subtotal        = round(qty * unit_price, 2)
-        discount_pct    = round(float(getattr(item, "discount_percent", 0) or 0), 2)
-        discount_amount = round(subtotal * discount_pct / 100, 2)
-        final_amount    = round(subtotal - discount_amount, 2)
         # ✅ Foyda chegirmadan KEYINGI summadan hisoblanadi
-        item_profit     = round(final_amount - product.price_in * qty, 2)
+        item_profit     = final_amount - som(product.price_in * qty)
 
         items_data.append({
             "product":          product,
             "quantity":         qty,
             "unit_price":       unit_price,
-            "cost_price":       round(float(product.price_in), 2),
+            "cost_price":       som(float(product.price_in)),
             "discount_percent": discount_pct,
             "discount_amount":  discount_amount,
             "subtotal":         subtotal,
@@ -534,17 +580,81 @@ def create_sale(
             "item_profit":      item_profit,
         })
         total_amount += final_amount
-        total_cost   += round(product.price_in * qty, 2)
+        total_cost   += som(product.price_in * qty)
         total_profit += item_profit
 
-    total_amount  = round(total_amount, 2)
-    total_cost    = round(total_cost,   2)
-    total_profit  = round(total_profit, 2)
-    paid_amount   = round(float(sale_data.paid_amount), 2)
-    change_amount = round(max(0.0, paid_amount - total_amount), 2)
+    # ✅ Yaxlitlash (85 500 → 85 000 yoki 86 000 — mayda pul yo'q). Qatorlarga summasi bo'yicha
+    # taqsimlanadi: qaytarish, bekor qilish, foyda va kassa hisobi o'z-o'zidan to'g'ri bo'ladi
+    # (mijozga aynan to'lagani qaytariladi). Kassir chegirmasi limitiga kirmaydi — 1 000 so'mdan kam.
+    rounding = som(float(sale_data.rounding or 0))
+    if rounding:
+        base = som(total_amount)
+        if base <= 0 or base + rounding < 0:
+            raise ValueError("Bu chekni yaxlitlab bo'lmaydi")
+        order = sorted(range(len(items_data)), key=lambda k: items_data[k]["final_amount"], reverse=True)
+        left = rounding
+        for k in order[1:]:                          # eng katta qatordan boshqalari — ulushi bo'yicha
+            d = items_data[k]
+            share = max(som(rounding * d["final_amount"] / base), -d["final_amount"])
+            d["final_amount"] = som(d["final_amount"] + share)
+            d["item_profit"]  = som(d["item_profit"] + share)
+            left = som(left - share)
+        big = items_data[order[0]]                   # qolgan tiyinlar — eng katta qatorga
+        if big["final_amount"] + left < 0:
+            raise ValueError("Bu chekni yaxlitlab bo'lmaydi")
+        big["final_amount"] = som(big["final_amount"] + left)
+        big["item_profit"]  = som(big["item_profit"] + left)
+        total_amount += rounding
+        total_profit += rounding
 
-    # ── 2. Nasiya tekshiruv ───────────────────────────────────
-    if _safe_val(sale_data.payment_method) == "nasiya":
+    # ✅ Qoldiq — tovarning BARCHA qatorlari jami bo'yicha tekshiriladi.
+    # Oflayn sotuv allaqachon bo'lib o'tgan (tovar mijozda) — qoldiq yetmasa ham yoziladi.
+    if not is_offline:
+        for pid, qty in need.items():
+            p = products[pid]
+            if round(p.quantity, 3) < qty:
+                raise ValueError(
+                    f"'{p.name}' yetarli emas: omborda {p.quantity:g}, savatda {qty:g}"
+                )
+
+    total_amount  = som(total_amount)
+    total_cost    = som(total_cost)
+    total_profit  = som(total_profit)
+    paid_amount   = som(float(sale_data.paid_amount))
+
+    # ── 2. To'lov tekshiruvi ──────────────────────────────────
+    # Kassa summani so'mgacha yaxlitlaydi — 1 so'mgacha farqqa ruxsat
+    card_amount = 0.0
+    if method == "aralash":
+        card_amount = som(float(sale_data.card_amount or 0))
+        if card_amount <= 0:
+            raise ValueError("Aralash to'lovda karta summasini kiriting")
+        if card_amount >= total_amount:
+            raise ValueError("Karta summasi chekdan kam bo'lsin (hammasi kartadan bo'lsa — Plastik tanlang)")
+        cash_due = som(total_amount - card_amount)
+        if not is_offline and paid_amount + 1 < cash_due:
+            raise ValueError(f"Naqd yetarli emas: {paid_amount:,.0f} / {cash_due:,.0f}")
+        change_amount = som(max(0.0, paid_amount - cash_due))
+        paid_amount   = som(paid_amount + card_amount)      # mijoz bergan jami
+    elif method == "naqd":
+        if not is_offline and paid_amount + 1 < total_amount:
+            raise ValueError(
+                f"To'langan summa yetarli emas: {paid_amount:,.0f} / {total_amount:,.0f}"
+            )
+        change_amount = som(max(0.0, paid_amount - total_amount))
+    elif method == "plastik":
+        paid_amount   = total_amount          # karta aynan chek summasini yechadi
+        card_amount   = total_amount
+        change_amount = 0.0
+    else:  # nasiya
+        if paid_amount > total_amount + 1:
+            if not is_offline:
+                raise ValueError("Oldindan to'lov chek summasidan ko'p bo'lmasin")
+        paid_amount   = min(paid_amount, total_amount)
+        change_amount = 0.0
+
+    # ── 2b. Nasiya tekshiruv ──────────────────────────────────
+    if method == "nasiya":
         if not sale_data.customer_id:
             raise ValueError("Nasiya sotuvda mijoz tanlanishi shart")
     # ✅ Mijoz aynan shu do'konniki bo'lishi shart
@@ -556,43 +666,34 @@ def create_sale(
         if not cust:
             raise ValueError("Mijoz topilmadi")
 
-    # ── 3. Receipt number — 3x retry ─────────────────────────
-    db_sale = None
-    for attempt in range(3):
-        try:
-            db_sale = models.Sale(
-                store_id       = sale_data.store_id,
-                employee_id    = employee_id,
-                customer_id    = sale_data.customer_id,
-                total_amount   = total_amount,
-                total_cost     = total_cost,
-                total_profit   = total_profit,
-                payment_method = sale_data.payment_method,
-                paid_amount    = paid_amount,
-                change_amount  = change_amount,
-                notes          = sale_data.notes,
-                receipt_number = _generate_receipt_number(),
-                client_uid     = sale_data.client_uid,
-            )
-            # Oflayn sotuv — haqiqiy sotilgan vaqt bilan yoziladi (kelajak va 30 kundan eski emas)
-            if sale_data.is_offline and sale_data.offline_created_at:
-                t = to_tashkent(sale_data.offline_created_at).replace(tzinfo=None)
-                now = now_tashkent()
-                if now - timedelta(days=30) <= t <= now + timedelta(minutes=5):
-                    db_sale.created_at = t
-            db.add(db_sale)
-            db.flush()
-            break
-        except Exception as e:
-            db.rollback()
-            # Shu client_uid bilan parallel so'rov allaqachon yozgan bo'lsa — o'shani qaytaramiz
-            dup = find_sale_by_client_uid(db, sale_data.store_id, sale_data.client_uid)
-            if dup:
-                return dup
-            logger.error(f"Sale insert error (attempt {attempt + 1}): {e}")
-            if attempt == 2:
-                raise ValueError("Sotuvni saqlab bo'lmadi. Qaytadan urinib ko'ring.")
-            logger.warning(f"Receipt collision, retry {attempt + 1}")
+    # ── 3. Ketma-ket chek raqami (do'kon ichida 1, 2, 3...) ───
+    seq = next_receipt_seq(db, sale_data.store_id)
+    db_sale = models.Sale(
+        store_id       = sale_data.store_id,
+        employee_id    = employee_id,
+        customer_id    = sale_data.customer_id,
+        total_amount   = total_amount,
+        rounding_amount = rounding,
+        total_cost     = total_cost,
+        total_profit   = total_profit,
+        payment_method = sale_data.payment_method,
+        paid_amount    = paid_amount,
+        card_amount    = card_amount,
+        change_amount  = change_amount,
+        notes          = sale_data.notes,
+        receipt_seq    = seq,
+        receipt_number = f"{sale_data.store_id}-{seq}",
+        client_uid     = sale_data.client_uid,
+        shift_id       = shift_id,
+    )
+    # Oflayn sotuv — haqiqiy sotilgan vaqt bilan yoziladi (kelajak va 30 kundan eski emas)
+    if sale_data.is_offline and sale_data.offline_created_at:
+        t = to_tashkent(sale_data.offline_created_at).replace(tzinfo=None)
+        now = now_tashkent()
+        if now - timedelta(days=30) <= t <= now + timedelta(minutes=5):
+            db_sale.created_at = t
+    db.add(db_sale)
+    db.flush()
 
     # ── 4. SaleItem va qoldiq kamaytirish ────────────────────
     shortage_notes = []
@@ -630,10 +731,10 @@ def create_sale(
             models.Customer.id == sale_data.customer_id
         ).first()
         if customer:
-            debt = round(total_amount - paid_amount, 2)
+            debt = som(total_amount - paid_amount)
             if debt > 0:
-                customer.current_debt     = round(customer.current_debt     + debt, 2)
-                customer.total_debt_given = round(customer.total_debt_given + debt, 2)
+                customer.current_debt     = som(customer.current_debt     + debt)
+                customer.total_debt_given = som(customer.total_debt_given + debt)
             customer.last_purchase_date = now_tashkent()
 
     db.commit()
@@ -662,10 +763,11 @@ def get_sales_history(
     include_cancelled: bool            = False,
 ) -> List[models.Sale]:
     q = db.query(models.Sale).options(
-        joinedload(models.Sale.items).joinedload(models.SaleItem.product),
+        # Ro'yxatlar — selectinload (JOIN qatorlarni ko'paytirmaydi, LIMIT to'g'ri ishlaydi)
+        selectinload(models.Sale.items).joinedload(models.SaleItem.product),
         joinedload(models.Sale.employee),
         joinedload(models.Sale.customer),
-        joinedload(models.Sale.returns),
+        selectinload(models.Sale.returns),
     ).filter(models.Sale.store_id == store_id)
     if not include_cancelled:
         q = q.filter(models.Sale.is_cancelled == False)  # noqa: E712
@@ -685,58 +787,135 @@ def get_sales_history(
     return q.order_by(desc(models.Sale.created_at)).offset(skip).limit(limit).all()
 
 
+def _reduce_customer_debt(db: Session, customer_id: int, amount: float, given: float) -> float:
+    """Mijoz qarzini `amount` gacha kamaytiradi (joriy qarzdan oshmaydi).
+    `given` — total_debt_given dan ayiriladigan summa. Haqiqatda ayirilgan summani qaytaradi."""
+    customer = db.query(models.Customer).filter(models.Customer.id == customer_id).first()
+    if not customer or amount <= 0:
+        return 0.0
+    reduce = som(min(amount, max(0.0, customer.current_debt)))
+    customer.current_debt     = som(customer.current_debt - reduce)
+    customer.total_debt_given = som(max(0.0, customer.total_debt_given - given))
+    return reduce
+
+
+def _make_return(
+    db:          Session,
+    sale:        models.Sale,
+    product_id:  int,
+    quantity:    float,
+    reason:      Optional[str],
+    employee:    Optional[models.Employee],
+    shift_id:    Optional[int],
+    is_cancel:   bool = False,
+) -> models.SaleReturn:
+    """Qaytarish hujjati (commit qilmaydi).
+    ✅ Chek summasi O'ZGARMAYDI — qaytarish o'z sanasi bilan alohida yoziladi
+    ✅ Bitta tovar chekda bir necha qatorda bo'lsa — qatorlar bo'yicha taqsimlanadi
+    ✅ Nasiya: avval chekning to'lanmagan qismi qarzdan ayiriladi, qolgani mijozga naqd qaytariladi
+    """
+    lines = [i for i in sale.items if i.product_id == product_id]
+    if not lines:
+        raise ValueError("Bu mahsulot ushbu sotuvda (chekda) mavjud emas")
+    product_name = lines[0].product_name
+
+    max_returnable = round(sum(i.quantity - i.returned_quantity for i in lines), 3)
+    quantity = round(float(quantity), 3)
+    if quantity <= 0:
+        raise ValueError("Miqdor juda kichik")
+    if quantity > max_returnable + 1e-9:
+        raise ValueError(f"Ko'pi bilan {max_returnable:g} ta {product_name} qaytarish mumkin")
+
+    refund_amount = cost_amount = 0.0
+    left = quantity
+    for line in lines:
+        if left <= 0:
+            break
+        take = round(min(round(line.quantity - line.returned_quantity, 3), left), 3)
+        if take <= 0:
+            continue
+        unit_paid      = (line.final_amount / line.quantity) if line.quantity else 0.0
+        refund_amount += unit_paid * take
+        cost_amount   += line.cost_price * take
+        line.returned_quantity = round(line.returned_quantity + take, 3)
+        left = round(left - take, 3)
+    refund_amount = som(refund_amount)
+    cost_amount   = som(cost_amount)
+
+    method = _safe_val(sale.payment_method)
+    debt_amount = 0.0
+    if method == "nasiya" and sale.customer_id:
+        # Chekning hali qarzdan ayirilmagan to'lanmagan qismi
+        already = db.query(func.coalesce(func.sum(models.SaleReturn.debt_amount), 0.0)).filter(
+            models.SaleReturn.sale_id == sale.id).scalar() or 0.0
+        unpaid = som(max(0.0, sale.total_amount - sale.paid_amount - already))
+        part   = som(min(refund_amount, unpaid))
+        debt_amount = _reduce_customer_debt(db, sale.customer_id, part, part)
+    cash_amount = som(refund_amount - debt_amount)
+
+    ret = models.SaleReturn(
+        sale_id       = sale.id,
+        product_id    = product_id,
+        product_name  = product_name,
+        quantity      = quantity,
+        refund_amount = refund_amount,
+        cost_amount   = cost_amount,
+        refund_method = "plastik" if method == "plastik" else "naqd",
+        cash_amount   = cash_amount,
+        debt_amount   = debt_amount,
+        is_cancel     = is_cancel,
+        shift_id      = shift_id,
+        reason        = reason,
+        employee_id   = employee.id if employee else None,
+        employee_name = employee.full_name if employee else "Noma'lum",
+    )
+    db.add(ret)
+
+    product = db.query(models.Product).filter(models.Product.id == product_id).first()
+    if product:
+        product.quantity   = round(product.quantity + quantity, 3)
+        product.updated_at = now_tashkent()
+    return ret
+
+
+def _lock_for_sale(db: Session, sale_id: int) -> None:
+    sid = db.query(models.Sale.store_id).filter(models.Sale.id == sale_id).scalar()
+    if sid:
+        lock_store(db, sid)
+
+
 def cancel_sale(
     db:           Session,
     sale_id:      int,
     cancelled_by: int,
+    shift_id:     Optional[int] = None,
 ) -> models.Sale:
-    """
-    ✅ Mahsulot qoldiqlari qaytariladi
-    ✅ Nasiya qarz to'g'ri hisob: faqat to'lanmagan qarz qaytariladi
-    ✅ SaleItem.returned_quantity RESET (bekor bo'lgani uchun)
-    """
-    sale = db.query(models.Sale).options(
-        joinedload(models.Sale.items)
-    ).filter(models.Sale.id == sale_id).first()
-
+    """Chekni bekor qilish = qolgan hamma tovarni qaytarish hujjati (bugungi sana bilan).
+    Chek summasi o'zgarmaydi; kechagi savdo bugungi bekor qilishdan o'zgarmaydi."""
+    _lock_for_sale(db, sale_id)
+    sale = db.query(models.Sale).options(joinedload(models.Sale.items)).filter(models.Sale.id == sale_id).first()
     if not sale:
         raise ValueError("Sotuv topilmadi")
     if sale.is_cancelled:
         raise ValueError("Bu sotuv allaqachon bekor qilingan")
 
-    # Mahsulot qoldiqlarini qaytarish
-    for item in sale.items:
-        product = get_product(db, item.product_id)
-        if product:
-            # Faqat hali qaytarilmagan miqdorini qaytaramiz
-            not_yet_returned = round(item.quantity - item.returned_quantity, 3)
-            if not_yet_returned > 0:
-                product.quantity   = round(product.quantity + not_yet_returned, 3)
-                product.updated_at = now_tashkent()
-            item.returned_quantity = item.quantity  # hammasi qaytarildi
+    emp = db.query(models.Employee).filter(models.Employee.id == cancelled_by).first()
+    remaining: dict[int, float] = {}
+    for it in sale.items:
+        remaining[it.product_id] = round(remaining.get(it.product_id, 0.0) + it.quantity - it.returned_quantity, 3)
 
-    # Nasiya qarzni to'g'ri qaytarish
-    if _safe_val(sale.payment_method) == "nasiya" and sale.customer_id:
-        customer = db.query(models.Customer).filter(
-            models.Customer.id == sale.customer_id
-        ).first()
-        if customer:
-            # Ushbu sotuv uchun qilingan barcha to'lovlar
-            paid_via_debt = db.query(func.sum(models.DebtPayment.amount)).filter(
-                models.DebtPayment.customer_id == sale.customer_id,
-                models.DebtPayment.sale_id     == sale_id,
-            ).scalar() or 0.0
-
-            original_debt = round(sale.total_amount - sale.paid_amount, 2)
-            remaining     = round(max(0.0, original_debt - paid_via_debt), 2)
-
-            customer.current_debt     = round(max(0.0, customer.current_debt     - remaining), 2)
-            customer.total_debt_given = round(max(0.0, customer.total_debt_given - original_debt), 2)
+    cash_refund = 0.0
+    for pid, qty in remaining.items():
+        if qty > 0:
+            r = _make_return(db, sale, pid, qty, "Chek bekor qilindi", emp, shift_id, is_cancel=True)
+            cash_refund += r.cash_amount
 
     sale.is_cancelled = True
     sale.cancelled_by = cancelled_by
+    sale.cancelled_at = now_tashkent()
     db.commit()
     db.refresh(sale)
+    sale.cash_refund = som(cash_refund)     # javob uchun (bazada saqlanmaydi)
     return sale
 
 
@@ -747,103 +926,21 @@ def return_sale_item(
     quantity:    float,
     reason:      Optional[str],
     employee_id: int,
+    shift_id:    Optional[int] = None,
 ) -> models.SaleReturn:
-    """
-    Bitta mahsulotni qaytarish.
-    ✅ SaleItem.returned_quantity YANGILANADI
-    ✅ Sale (Sotuv) summasi, tannarxi va foydasi KAMAYTIRILADI
-    ✅ Nasiya bo'lsa, mijozning qarzi KAMAYTIRILADI
-    ✅ Product.quantity (ombor) qayta to'ldiriladi
-    ✅ SaleReturn yoziladi
-    """
-    # 1. Sotuv va uning tarkibini olish
-    sale = db.query(models.Sale).options(
-        joinedload(models.Sale.items)
-    ).filter(models.Sale.id == sale_id).first()
-
+    _lock_for_sale(db, sale_id)
+    sale = db.query(models.Sale).options(joinedload(models.Sale.items)).filter(models.Sale.id == sale_id).first()
     if not sale:
         raise ValueError("Sotuv topilmadi")
     if sale.is_cancelled:
         raise ValueError("Bekor qilingan sotuvdan mahsulot qaytarib bo'lmaydi")
-
-    # 2. Sotilgan mahsulot qatorini (SaleItem) topish
-    sale_item = next(
-        (i for i in sale.items if i.product_id == product_id), None
-    )
-    if not sale_item:
-        raise ValueError("Bu mahsulot ushbu sotuvda (chekda) mavjud emas")
-
-    # 3. Qaytarish miqdorini tekshirish (oversell return himoyasi)
-    max_returnable = round(sale_item.quantity - sale_item.returned_quantity, 3)
-    quantity = round(float(quantity), 3)
-    
-    if quantity > max_returnable:
-        raise ValueError(
-            f"Xato: Maksimal {max_returnable} {sale_item.product_name} qaytarish mumkin"
-        )
-
-    # 4. Moliyaviy summalarni hisoblash
-    # refund_amount: mijozga qaytariladigan pul (sotuv narxi bo'yicha)
-    # cost_back: qaytayotgan tovarning tannarxi
-    # profit_back: ushbu qaytayotgan tovardan qilingan foyda
-    # ✅ Chegirma hisobga olinadi: mijoz haqiqatda to'lagan narx bo'yicha qaytariladi
-    unit_paid     = (sale_item.final_amount / sale_item.quantity) if sale_item.quantity else 0.0
-    refund_amount = round(unit_paid * quantity, 2)
-    cost_back     = round(sale_item.cost_price * quantity, 2)
-    profit_back   = round(refund_amount - cost_back, 2)
-
-    # 5. Sale (Sotuv) jadvalidagi umumiy summalarni yangilash
-    # Bu qism tarixda chek summasi to'g'ri ko'rinishi uchun shart!
-    sale.total_amount = round(sale.total_amount - refund_amount, 2)
-    sale.total_cost   = round(sale.total_cost - cost_back, 2)
-    sale.total_profit = round(sale.total_profit - profit_back, 2)
-
-    # 6. Nasiya bo'lsa, mijozning qarzini kamaytirish
-    # payment_method enum yoki string bo'lishi mumkin, shuning uchun tekshiramiz
-    is_nasiya = False
-    if hasattr(sale.payment_method, "value"):
-        is_nasiya = sale.payment_method.value == "nasiya"
-    else:
-        is_nasiya = str(sale.payment_method) == "nasiya"
-
-    if is_nasiya and sale.customer_id:
-        customer = db.query(models.Customer).filter(
-            models.Customer.id == sale.customer_id
-        ).first()
-        if customer:
-            # Qarzni refund_amount miqdorida kamaytiramiz (lekin 0 dan pastga tushib ketmasin)
-            customer.current_debt = round(max(0.0, customer.current_debt - refund_amount), 2)
-            customer.total_debt_given = round(max(0.0, customer.total_debt_given - refund_amount), 2)
-
-    # 7. SaleItem dagi qaytarilgan miqdorni yangilash
-    sale_item.returned_quantity = round(sale_item.returned_quantity + quantity, 3)
-
-    # 8. SaleReturn (Qaytarish tarixi) jadvaliga yozish
     emp = db.query(models.Employee).filter(models.Employee.id == employee_id).first()
-    emp_name = emp.full_name if emp else "Noma'lum"
-
-    ret = models.SaleReturn(
-        sale_id       = sale_id,
-        product_id    = product_id,
-        product_name  = sale_item.product_name,
-        quantity      = quantity,
-        refund_amount = refund_amount,
-        reason        = reason,
-        employee_id   = employee_id,
-        employee_name = emp_name,
-    )
-    db.add(ret)
-
-    # 9. Mahsulot qoldig'ini (Ombor) qayta to'ldirish
-    product = db.query(models.Product).filter(models.Product.id == product_id).first()
-    if product:
-        product.quantity   = round(product.quantity + quantity, 3)
-        product.updated_at = now_tashkent()
-
-    # 10. Saqlash
+    ret = _make_return(db, sale, product_id, quantity, reason, emp, shift_id)
     db.commit()
     db.refresh(ret)
+    ret.cash_refund = ret.cash_amount
     return ret
+
 
 
 def get_sale_returns(db: Session, sale_id: int) -> List[models.SaleReturn]:
@@ -873,12 +970,12 @@ def get_sales_report(
 
     return {
         "summary": {
-            "total_sales":  round(sum(s.total_amount  for s in sales), 2),
-            "total_cost":   round(sum(s.total_cost    for s in sales), 2),
-            "total_profit": round(sum(s.total_profit  for s in sales), 2),
+            "total_sales":  som(sum(s.total_amount  for s in sales)),
+            "total_cost":   som(sum(s.total_cost    for s in sales)),
+            "total_profit": som(sum(s.total_profit  for s in sales)),
             "sales_count":  len(sales),
         },
-        "payments": {k: round(v, 2) for k, v in breakdown.items()},
+        "payments": {k: som(v) for k, v in breakdown.items()},
         "period": {
             "start": start_date.isoformat(),
             "end":   end_date.isoformat(),
@@ -890,9 +987,29 @@ def get_sales_report(
 # CUSTOMER
 # ============================================================
 
+def next_customer_page(db: Session, store_id: int) -> int:
+    """Daftardagi keyingi bo'sh bet: eng katta raqam + 1"""
+    m = db.query(func.max(models.Customer.page_number)).filter(models.Customer.store_id == store_id).scalar()
+    return int(m or 0) + 1
+
+
+def check_customer_page(db: Session, store_id: int, page: int, exclude_id: Optional[int] = None) -> None:
+    q = db.query(models.Customer).filter(models.Customer.store_id == store_id, models.Customer.page_number == page)
+    if exclude_id:
+        q = q.filter(models.Customer.id != exclude_id)
+    busy = q.first()
+    if busy:
+        raise ValueError(f"{page}-bet band: {busy.full_name}" + ("" if busy.is_active else " (o'chirilgan)"))
+
+
 def create_customer(db: Session, data: schemas.CustomerCreate, store_id: int) -> models.Customer:
+    d = data.model_dump(exclude={"store_id"})
+    if d.get("page_number"):
+        check_customer_page(db, store_id, d["page_number"])
+    else:
+        d["page_number"] = next_customer_page(db, store_id)
     c = models.Customer(
-        **data.model_dump(exclude={"store_id"}),
+        **d,
         store_id         = store_id,
         current_debt     = 0.0,
         total_debt_given = 0.0,
@@ -923,12 +1040,17 @@ def search_customers(db: Session, store_id: int, query: str = "") -> List[models
         models.Customer.store_id  == store_id,
         models.Customer.is_active == True,
     )
+    query = (query or "").strip()
     if query:
-        q = q.filter(or_(
-            models.Customer.full_name.ilike(f"%{query}%"),
-            models.Customer.phone.ilike(f"%{query}%"),
-        ))
-    return q.order_by(models.Customer.full_name).all()
+        conds = [models.Customer.full_name.ilike(f"%{query}%"), models.Customer.phone.ilike(f"%{query}%")]
+        if query.isdigit():
+            conds.append(models.Customer.page_number == int(query))     # daftar beti
+        q = q.filter(or_(*conds))
+    rows = q.order_by(models.Customer.full_name).all()
+    if query.isdigit():
+        # Aynan shu bet raqami — birinchi
+        rows.sort(key=lambda c: 0 if c.page_number == int(query) else 1)
+    return rows
 
 
 def update_customer(db: Session, customer_id: int, data: schemas.CustomerUpdate) -> Optional[models.Customer]:
@@ -954,11 +1076,15 @@ def create_debt_payment(
     db:          Session,
     data:        schemas.DebtPaymentCreate,
     received_by: int,
+    shift_id:    Optional[int] = None,
 ) -> models.DebtPayment:
+    sid = db.query(models.Customer.store_id).filter(models.Customer.id == data.customer_id).scalar()
+    if sid:
+        lock_store(db, sid)
     customer = get_customer(db, data.customer_id)
     if not customer:
         raise ValueError("Mijoz topilmadi")
-    if round(data.amount, 2) > round(customer.current_debt, 2):
+    if som(data.amount) > som(customer.current_debt):
         raise ValueError(
             f"To'lov ({data.amount}) qarzdan ({customer.current_debt}) katta"
         )
@@ -968,10 +1094,11 @@ def create_debt_payment(
         payment_method = data.payment_method,
         comment        = data.comment,
         received_by    = received_by,
+        shift_id       = shift_id,
     )
     db.add(payment)
-    customer.current_debt    = round(customer.current_debt    - data.amount, 2)
-    customer.total_debt_paid = round(customer.total_debt_paid + data.amount, 2)
+    customer.current_debt    = som(customer.current_debt    - data.amount)
+    customer.total_debt_paid = som(customer.total_debt_paid + data.amount)
     db.commit()
     db.refresh(payment)
     return payment
@@ -1001,8 +1128,8 @@ def get_customer_history(
             "date":    s.created_at.isoformat(),
             "amount":  s.total_amount,
             "paid":    s.paid_amount,
-            "debt":    round(s.total_amount - s.paid_amount, 2),
-            "receipt": s.receipt_number,
+            "debt":    som(s.total_amount - s.paid_amount),
+            "receipt": receipt_label(s),
             "method":  _safe_val(s.payment_method),
             "items": [
                 {
@@ -1063,11 +1190,12 @@ def create_supply_batch(
     ✅ is_paid=False → supplier.current_debt yangilanadi
     ✅ store_id yoziladi
     """
+    lock_store(db, store_id)
     product = get_product(db, data.product_id)
     if not product:
         raise ValueError("Mahsulot topilmadi")
 
-    total_cost = round(data.quantity_received * data.supply_price, 2)
+    total_cost = som(data.quantity_received * data.supply_price)
 
     batch = models.SupplyBatch(
         store_id          = store_id,
@@ -1083,22 +1211,38 @@ def create_supply_batch(
     )
     db.add(batch)
 
-    product.quantity   = round(product.quantity + data.quantity_received, 3)
-    product.price_in   = data.supply_price
-    product.updated_at = now_tashkent()
+    receive_into_stock(product, data.quantity_received, data.supply_price)
     if data.price_out and data.price_out > 0:
         product.price_out = data.price_out
 
-    # ✅ To'lanmagan → supplier qarzini yangilash
-    if not data.is_paid and data.supplier_id:
+    # ✅ Ta'minotchi hisobi: jami keltirilgan har doim, to'lanmagani — qarzga
+    if data.supplier_id:
         supplier = get_supplier(db, data.supplier_id)
         if supplier:
-            supplier.current_debt   = round(supplier.current_debt   + total_cost, 2)
-            supplier.total_supplied = round(supplier.total_supplied + total_cost, 2)
+            supplier.total_supplied = som(supplier.total_supplied + total_cost)
+            if data.is_paid:
+                supplier.total_paid   = som(supplier.total_paid + total_cost)
+            else:
+                supplier.current_debt = som(supplier.current_debt + total_cost)
 
     db.commit()
     db.refresh(batch)
     return batch
+
+
+def receive_into_stock(product: models.Product, qty: float, price: float) -> None:
+    """Kirim: qoldiq oshadi, tannarx — O'RTACHA (eski qoldiq va yangi kirim narxi bo'yicha).
+    Misol: 10 ta × 3 000 bor edi, 10 ta × 3 500 keldi → tannarx 3 250."""
+    old_q = max(0.0, float(product.quantity or 0))
+    old_p = float(product.price_in or 0)
+    qty, price = float(qty), float(price)
+    if old_q > 0 and old_p > 0 and price > 0:
+        # So'mda tiyin yo'q — butun so'mga yaxlitlanadi (8131.58 emas, 8132)
+        product.price_in = float(round((old_q * old_p + qty * price) / (old_q + qty)))
+    elif price > 0 or old_q <= 0:
+        product.price_in = som(price)
+    product.quantity   = round(old_q + qty, 3)
+    product.updated_at = now_tashkent()
 
 
 def get_supply_history(
@@ -1139,21 +1283,26 @@ def create_supplier_payment(
     db:      Session,
     data:    schemas.SupplierPaymentCreate,
     paid_by: int,
+    shift_id: Optional[int] = None,
 ) -> models.SupplierPayment:
+    sid = db.query(models.Supplier.store_id).filter(models.Supplier.id == data.supplier_id).scalar()
+    if sid:
+        lock_store(db, sid)
     supplier = get_supplier(db, data.supplier_id)
     if not supplier:
         raise ValueError("Ta'minotchi topilmadi")
-    if round(data.amount, 2) > round(supplier.current_debt, 2):
+    if som(data.amount) > som(supplier.current_debt):
         raise ValueError(
             f"To'lov ({data.amount}) qarzdan ({supplier.current_debt}) katta"
         )
     payment = models.SupplierPayment(
-        **data.model_dump(),
+        **data.model_dump(exclude={"from_cash"}),
         paid_by=paid_by,
+        shift_id=shift_id,
     )
     db.add(payment)
-    supplier.current_debt = round(supplier.current_debt - data.amount, 2)
-    supplier.total_paid   = round(supplier.total_paid   + data.amount, 2)
+    supplier.current_debt = som(supplier.current_debt - data.amount)
+    supplier.total_paid   = som(supplier.total_paid   + data.amount)
     db.commit()
     db.refresh(payment)
     return payment
@@ -1168,11 +1317,15 @@ def create_expense(
     data:        schemas.ExpenseCreate,
     store_id:    int,
     employee_id: int,
+    payment_method: str = "naqd",
+    shift_id:    Optional[int] = None,
 ) -> models.Expense:
     exp = models.Expense(
         **data.model_dump(exclude={"store_id"}),
         store_id   = store_id,
         created_by = employee_id,
+        payment_method = payment_method,
+        shift_id   = shift_id,
     )
     db.add(exp)
     db.commit()

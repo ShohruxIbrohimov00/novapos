@@ -3,6 +3,7 @@ import { api, ApiError } from '@/lib/api';
 import { dateTime, money, parseNum, qty as fmtQty } from '@/lib/format';
 import { useAsync } from '@/lib/useAsync';
 import { Badge, Button, EmptyState, Field, Modal, Skeleton, Stat, Tabs, useConfirm, useToast } from '@/components/ui';
+import { CashToggle, useOpenShift } from '@/components/shift/CashToggle';
 import { NumField } from '@/pages/products/fields';
 import type { Supplier, SupplierHistoryRow } from './types';
 
@@ -89,6 +90,8 @@ function SupplierModal({ supplier, onClose, onChanged, onEdit }: { supplier: Sup
   const [act, setAct] = useState<Act>('pay');
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<'naqd' | 'plastik'>('naqd');
+  const [fromCash, setFromCash] = useState(true);
+  const shift = useOpenShift(!!supplier);
   const [note, setNote] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -106,7 +109,8 @@ function SupplierModal({ supplier, onClose, onChanged, onEdit }: { supplier: Sup
     if (act === 'pay' && a > debt + 0.01) { setErr(`Qarzdan ko'p: qarz ${money(debt)}`); return; }
     setBusy(true);
     try {
-      if (act === 'pay') await api('/api/suppliers/payment', 'POST', { supplier_id: supplier.id, amount: a, payment_method: method, comment: note.trim() || null });
+      if (act === 'pay') await api('/api/suppliers/payment', 'POST', { supplier_id: supplier.id, amount: a, payment_method: method, comment: note.trim() || null,
+                                                                          from_cash: method === 'naqd' && fromCash && !!shift });
       else await api('/api/suppliers/receive-goods', 'POST', { supplier_id: supplier.id, amount: a, notes: note.trim() || null });
       toast.show(act === 'pay' ? `${money(a)} to'landi` : `Qarz ${money(a)}ga oshdi`, 'success');
       setAmount(''); setNote(''); onChanged(); load();
@@ -132,7 +136,7 @@ function SupplierModal({ supplier, onClose, onChanged, onEdit }: { supplier: Sup
         </div>
 
         <form className="cust-pay" onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate>
-          <Tabs label="Amal" value={act} onChange={(v) => { setAct(v); setErr(null); }}
+          <Tabs fill label="Amal" value={act} onChange={(v) => { setAct(v); setErr(null); }}
                 items={[{ value: 'pay', label: "To'lov qilish" }, { value: 'debt', label: "Qarzni qo'lda yozish" }]} />
           {act === 'debt' && <p className="rp-hint">Tovar omborga kiritilmagan bo'lsa ham qarzni yozib qo'yish uchun. Tovar bilan birga qarz — Ombor → tovar → Kirim → "Qarzga".</p>}
           <NumField label="Summa" isMoney value={amount} onValue={(v) => { setAmount(v); setErr(null); }} error={err} placeholder="0" className="pf-big" />
@@ -145,6 +149,7 @@ function SupplierModal({ supplier, onClose, onChanged, onEdit }: { supplier: Sup
               <button type="button" role="radio" aria-checked={method === 'plastik'} onClick={() => setMethod('plastik')} className="rp-seg-plain">Plastik</button>
             </div>
           )}
+          {act === 'pay' && method === 'naqd' && <CashToggle shift={shift} checked={fromCash} onChange={setFromCash} amount={parseNum(amount) || 0} />}
           <Field placeholder="Izoh (ixtiyoriy)" aria-label="Izoh" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
           <Button type="submit" block loading={busy} variant={act === 'pay' ? 'success' : 'primary'} icon={act === 'pay' ? 'fa-check' : 'fa-plus'}
                   disabled={act === 'pay' && debt <= 0.01}>
@@ -158,12 +163,12 @@ function SupplierModal({ supplier, onClose, onChanged, onEdit }: { supplier: Sup
             {hist.map((h) => (
               <li key={`${h.type}-${h.id}`} className="cust-hist__row">
                 <div className="cust-hist__main">
-                  <b>{h.type === 'payment' ? "To'lov" : h.product_name || 'Tovar olindi'}</b>
+                  <b>{h.type === 'payment' ? "To'lov" : h.type === 'return' ? "Ta'minotchiga qaytarildi" : h.product_name || 'Tovar olindi'}</b>
                   <small>{dateTime(h.date)} · {h.type === 'payment' ? (h.method === 'plastik' ? 'Plastik' : 'Naqd') : h.product_name ? `${fmtQty(h.quantity ?? 0)} ${h.unit_type ?? ''} × ${money(h.unit_price ?? 0, false)}` : h.note}
                     {h.type === 'payment' && h.note && h.note !== "To'lov" && ` · ${h.note}`}</small>
                 </div>
                 <div className="cust-hist__sum">
-                  <b className={h.type === 'payment' ? 'tone-success' : ''}>{h.type === 'payment' ? '−' : '+'}{money(h.amount, false)}</b>
+                  <b className={h.type !== 'supply' ? 'tone-success' : ''}>{h.type !== 'supply' ? '−' : '+'}{money(h.amount, false)}</b>
                   {h.type === 'supply' && h.is_paid === true && <Badge tone="gray">Darhol to'langan</Badge>}
                   {h.type === 'supply' && h.is_paid !== true && <Badge tone="red">Qarzga</Badge>}
                 </div>

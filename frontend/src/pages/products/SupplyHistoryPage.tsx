@@ -1,22 +1,17 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { isAdmin } from '@/lib/auth';
+import { SupplyDocsList } from './SupplyDocsList';
 import { api } from '@/lib/api';
 import { localDate, money, qty as fmtQty } from '@/lib/format';
 import { useAsync } from '@/lib/useAsync';
-import { Badge, Button, EmptyState, Field, Page, Skeleton, Stat, Tabs } from '@/components/ui';
+import { Badge, Button, EmptyState, Page, Skeleton } from '@/components/ui';
+import { PeriodExtra, PeriodSelect, usePeriod } from '@/components/PeriodSelect';
+import '@/styles/listpage.css';
 import { SUPPLY_TYPE, type SupplyRow } from './data';
 import './products.css';
 
-type Period = 'today' | 'week' | 'month' | 'custom';
 const pad = (n: number) => String(n).padStart(2, '0');
-
-function range(period: Period, from: string, to: string): [string, string] {
-  const t = new Date();
-  if (period === 'today') return [localDate(t), localDate(t)];
-  if (period === 'week') return [localDate(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 6)), localDate(t)];
-  if (period === 'month') return [localDate(new Date(t.getFullYear(), t.getMonth(), 1)), localDate(t)];
-  return [from || localDate(t), to || from || localDate(t)];
-}
 
 const dayLabel = (iso: string) => {
   const d = new Date(iso);
@@ -30,11 +25,12 @@ const time = (iso: string | null) => { if (!iso) return ''; const d = new Date(i
 
 export function SupplyHistoryPage() {
   const nav = useNavigate();
-  const [period, setPeriod] = useState<Period>('today');
-  const [from, setFrom] = useState(localDate());
-  const [to, setTo] = useState(localDate());
+  const [params, setParams] = useSearchParams();
+  const view: 'docs' | 'items' = params.get('t') === 'items' ? 'items' : 'docs';
+  const per = usePeriod();
+  const { start, end } = per;
   const [q, setQ] = useState('');
-  const [start, end] = range(period, from, to);
+  const setView = (v: 'docs' | 'items') => setParams(v === 'docs' ? {} : { t: v }, { replace: true });
 
   const { data, loading, error, reload } = useAsync(
     () => api<SupplyRow[]>(`/api/products/supply-history?limit=1000&start_date=${start}&end_date=${end}`),
@@ -66,23 +62,40 @@ export function SupplyHistoryPage() {
   }, [rows]);
 
   return (
-    <Page title="Kirim tarixi" back={() => nav('/products')}
-          toolbar={<>
-            <Tabs label="Davr" value={period} onChange={setPeriod}
-                  items={[{ value: 'today', label: 'Bugun' }, { value: 'week', label: '7 kun' }, { value: 'month', label: 'Shu oy' }, { value: 'custom', label: 'Sana' }]} />
-            {period === 'custom' && (
-              <div className="sh-dates">
-                <Field type="date" label="Dan" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
-                <Field type="date" label="Gacha" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+    <Page title="Kirimlar" titleHidden
+          toolbar={
+            <div className="sl-bar">
+              <div className="sl-bar__row">
+                <button type="button" className="lp-back" onClick={() => nav('/products')} aria-label="Omborga qaytish" title="Omborga qaytish">
+                  <i className="fa-solid fa-arrow-left" aria-hidden="true" />
+                </button>
+                <div className="sl-seg" role="tablist" aria-label="Ko'rinish">
+                  <button type="button" role="tab" aria-selected={view === 'docs'} onClick={() => setView('docs')}>Hujjatlar</button>
+                  <button type="button" role="tab" aria-selected={view === 'items'} onClick={() => setView('items')}>Tovarlar</button>
+                </div>
+                <PeriodSelect p={per} />
               </div>
-            )}
-            <Field icon="fa-magnifying-glass" type="search" placeholder="Tovar yoki ta'minotchi" aria-label="Qidirish"
-                   value={q} onChange={(e) => setQ(e.target.value)} />
-          </>}>
-      <div className="sh-stats">
-        <Stat label="Jami kirim" value={money(total)} />
-        <Stat label="Kirimlar soni" value={`${rows.length} ta`} />
-        <Stat label="Qarzga olingan" value={money(unpaid)} tone={unpaid > 0 ? 'danger' : undefined} />
+              <PeriodExtra p={per} />
+              <div className="sl-bar__row">
+                <div className="sl-search">
+                  <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
+                  <input type="search" aria-label="Qidirish" placeholder="Tovar yoki ta'minotchi" value={q} onChange={(e) => setQ(e.target.value)} />
+                </div>
+                {isAdmin() && (
+                  <Link to="/products/supply/new?return=1" className="lp-icon" aria-label="Ta'minotchiga qaytarish" title="Ta'minotchiga qaytarish">
+                    <i className="fa-solid fa-rotate-left" aria-hidden="true" />
+                  </Link>
+                )}
+                <Link to="/products/supply/new" className="lp-icon lp-icon--primary" aria-label="Yangi kirim (nakladnoy)" title="Yangi kirim (nakladnoy)">
+                  <i className="fa-solid fa-plus" aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+          }>
+      {view === 'docs' ? <SupplyDocsList start={start} end={end} q={q} /> : <>
+      <div className="sl-sum">
+        <div className="sl-sum__main"><b>{money(total)}</b><span>{rows.length} ta kirim</span></div>
+        {unpaid > 0 && <div className="sl-sum__by"><span className="tone-danger"><i className="fa-solid fa-hand-holding-dollar" aria-hidden="true" /> qarzga {money(unpaid, false)}</span></div>}
       </div>
 
       <div className="sh-layout">
@@ -105,7 +118,7 @@ export function SupplyHistoryPage() {
                       <li key={r.id}>
                         <Link to={`/products/${r.product_id}`} className="sh-row">
                           <div className="sh-row__main">
-                            <div className="sh-row__name">{r.product_name}</div>
+                            <div className="sh-row__name" translate="no">{r.product_name}</div>
                             <div className="sh-row__meta">
                               <span>{fmtQty(r.quantity_received)} {r.unit_type} × {money(r.supply_price, false)}</span>
                               <span><i className="fa-regular fa-clock" aria-hidden="true" /> {time(r.created_at)}</span>
@@ -144,6 +157,7 @@ export function SupplyHistoryPage() {
           </aside>
         )}
       </div>
+      </>}
     </Page>
   );
 }

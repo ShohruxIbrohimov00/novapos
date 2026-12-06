@@ -16,6 +16,8 @@ export interface StoreInfo {
   payment_status: string;
   subscription_expires_at: string | null;
   days_left: number | null;
+  /** Kassir chegirmasi chegarasi, % (null — cheklanmagan) */
+  max_cashier_discount?: number | null;
 }
 
 export interface Tarif { id: number; name: string; price: number; months: number; description?: string | null }

@@ -1,0 +1,3 @@
+# Dasturchi uchun (testlar). O'rnatish: pip install -r requirements-dev.txt
+-r requirements.txt
+pytest==8.3.4

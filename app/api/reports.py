@@ -15,8 +15,11 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func, desc
 from typing import Optional
 from datetime import datetime, timezone, date, time, timedelta
+from app.audit import audit, audit_commit, fmt_money, fmt_qty
 from app.websocket_manager import ws_manager, WSEvent
-from app import models, crud, schemas
+from app import models, crud, schemas, cashbook
+from app.database import lock_store
+from app.money import som
 from app.database import get_db
 from app.dependencies import get_current_employee
 from app.timezone_utils import now_tashkent
@@ -77,64 +80,8 @@ def get_dashboard(
     start_dt, end_dt = _time_range(period, start_date, end_date)
     store_id = employee.store_id
 
-    # Asosiy savdo ko'rsatkichlari
-    main = db.query(
-        func.coalesce(func.sum(models.Sale.total_amount), 0).label("total_sales"),
-        func.coalesce(func.sum(models.Sale.total_profit), 0).label("total_profit"),
-        func.count(models.Sale.id).label("sales_count"),
-    ).filter(
-        models.Sale.store_id     == store_id,
-        models.Sale.created_at   >= start_dt,
-        models.Sale.created_at   <= end_dt,
-        models.Sale.is_cancelled == False,
-    ).first()
-
-    # Qaytarilgan summa
-    returns_sum = db.query(
-        func.coalesce(func.sum(models.SaleReturn.refund_amount), 0)
-    ).join(models.Sale).filter(
-        models.Sale.store_id         == store_id,
-        models.Sale.is_cancelled     == False,   # bekor qilingan chek savdoda ham yo'q
-        models.SaleReturn.created_at >= start_dt,
-        models.SaleReturn.created_at <= end_dt,
-    ).scalar() or 0.0
-
-    # ✅ To'lov usullari — HAQIQATDA tushgan pul:
-    #   naqd    = naqd sotuvlar + nasiya sotuvda oldindan berilgan pul + naqd qarz to'lovlari
-    #   plastik = karta sotuvlar + karta orqali qarz to'lovlari
-    #   nasiya  = shu davrda qarzga berilgan (to'lanmagan) qism
-    period_sales = db.query(
-        models.Sale.payment_method, models.Sale.total_amount, models.Sale.paid_amount,
-    ).filter(
-        models.Sale.store_id     == store_id,
-        models.Sale.created_at   >= start_dt,
-        models.Sale.created_at   <= end_dt,
-        models.Sale.is_cancelled == False,
-    ).all()
-
-    breakdown = {"naqd": 0.0, "plastik": 0.0, "nasiya": 0.0}
-    for pm, total, paid in period_sales:
-        key   = pm.value if hasattr(pm, "value") else str(pm)
-        total = float(total or 0)
-        if key == "nasiya":
-            upfront = min(max(float(paid or 0), 0.0), total)
-            breakdown["naqd"]   += upfront
-            breakdown["nasiya"] += total - upfront
-        elif key in breakdown:
-            breakdown[key] += total
-
-    debt_payments = db.query(
-        models.DebtPayment.payment_method,
-        func.coalesce(func.sum(models.DebtPayment.amount), 0),
-    ).join(models.Customer, models.Customer.id == models.DebtPayment.customer_id).filter(
-        models.Customer.store_id          == store_id,
-        models.DebtPayment.payment_date   >= start_dt,
-        models.DebtPayment.payment_date   <= end_dt,
-    ).group_by(models.DebtPayment.payment_method).all()
-    for pm, amount in debt_payments:
-        key = pm.value if hasattr(pm, "value") else str(pm)
-        if key in ("naqd", "plastik"):
-            breakdown[key] += float(amount or 0)
+    # ✅ Savdo, foyda va pul oqimi — cashbook: qaytarish o'z sanasi bilan ayiriladi
+    t = cashbook.period_totals(db, store_id, start_dt, end_dt)
 
     # Ombor qiymati
     inv = db.query(
@@ -154,6 +101,17 @@ def get_dashboard(
         models.Expense.created_at <= end_dt,
     ).scalar() or 0.0
 
+    # ✅ Ombor zarari: kamomad (inventarizatsiya, shikast, tuzatish) − ortiqcha, tannarxda.
+    # Ta'minotchiga qaytarish zarar emas — hisobga olinmaydi.
+    SA = models.StockAdjustment
+    adj = db.query(SA.difference, SA.cost_price).filter(
+        SA.store_id == store_id, SA.created_at >= start_dt, SA.created_at <= end_dt,
+        SA.reason != models.AdjustmentReason.return_item,
+    ).all()
+    stock_short = sum(-d * (c or 0) for d, c in adj if d < 0)
+    stock_over  = sum(d * (c or 0) for d, c in adj if d > 0)
+    stock_loss  = som(stock_short - stock_over)
+
     # Ta'minotchi qarzi
     supplier_debt = db.query(
         func.coalesce(func.sum(models.Supplier.current_debt), 0)
@@ -167,26 +125,45 @@ def get_dashboard(
         models.Customer.is_active == True,
     ).scalar() or 0.0
 
-    # ✅ Qaytarish sotuv summasidan allaqachon ayirilgan (crud.return_sale_item) —
-    # bu yerda yana ayirilsa ikki marta hisoblanardi
-    total_sales  = round(float(main.total_sales), 2)
-    total_profit = round(float(main.total_profit), 2)
-
     return {
-        "total_sales":       total_sales,
-        "total_profit":      total_profit,
-        "sales_count":       main.sales_count,
-        "cash":              round(breakdown["naqd"],    2),
-        "card":              round(breakdown["plastik"], 2),
-        "debt":              round(breakdown["nasiya"],  2),
-        "returns":           round(float(returns_sum),   2),
-        "inventory_cost":    round(float(inv.cost),      2),
-        "potential_profit":  round(float(inv.sales_val) - float(inv.cost), 2),
-        "expenses":          round(float(expenses_sum),  2),
-        "supplier_debt":     round(float(supplier_debt), 2),
-        "customer_debt":     round(float(customer_debt), 2),
-        "net_profit":        round(total_profit - float(expenses_sum), 2),
+        "total_sales":       t["net_sales"],          # sof savdo (qaytarishlar ayirilgan)
+        "gross_sales":       t["gross_sales"],
+        "total_profit":      t["profit"],
+        "sales_count":       t["sales_count"],
+        "cash":              t["cash_in"],            # kassaga tushgan naqd (qaytarilgan naqd ayirilgan)
+        "card":              t["card_in"],
+        "debt":              t["debt_given"],         # shu davrda qarzga berilgan
+        "returns":           t["returns"],
+        "inventory_cost":    som(float(inv.cost)),
+        "potential_profit":  som(float(inv.sales_val) - float(inv.cost)),
+        "expenses":          som(float(expenses_sum)),
+        "supplier_debt":     som(float(supplier_debt)),
+        "customer_debt":     som(float(customer_debt)),
+        "stock_loss":        stock_loss,              # ombor zarari (minus — ortiqcha chiqqan)
+        "net_profit":        som(t["profit"] - float(expenses_sum) - stock_loss),
     }
+
+
+@router.get("/export")
+def export_report(
+    start_date: date           = Query(...),
+    end_date:   date           = Query(...),
+    lang:       str            = Query("uz", pattern="^(uz|ru)$"),
+    db:       Session         = Depends(get_db),
+    employee: models.Employee = Depends(get_current_employee),
+):
+    """Hisobot → Excel (.xlsx): xulosa, sotuvlar, tovarlar, chiqimlar, smenalar, qarzdorlar, ombor qoldig'i"""
+    from fastapi.responses import Response
+    from app.report_export import build_report_xlsx
+    _admin_only(employee)
+    if end_date < start_date:
+        raise HTTPException(400, "Tugash sanasi boshlanishidan oldin bo'lmasin")
+    if (end_date - start_date).days > 400:
+        raise HTTPException(400, "Bir yo'la ko'pi bilan 1 yillik hisobot chiqarish mumkin")
+    data = build_report_xlsx(db, employee, start_date, end_date, lang)
+    name = f"novapos_{'otchet' if lang == 'ru' else 'hisobot'}_{start_date:%Y%m%d}-{end_date:%Y%m%d}.xlsx"
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @router.get("/top-products")
@@ -202,34 +179,30 @@ def get_top_products(
     start_dt, end_dt = _time_range(period, start_date, end_date)
     store_id = employee.store_id
 
-    # Sotilgan mahsulotlar — ✅ qaytarilgan qism miqdor, summa va foydadan ayiriladi
-    SI    = models.SaleItem
-    net   = SI.quantity - func.coalesce(SI.returned_quantity, 0)
-    share = net / func.nullif(SI.quantity, 0)
-    sold = db.query(
-        SI.product_id,
-        SI.product_name.label("name"),
-        func.coalesce(func.sum(net), 0).label("net_qty"),
-        func.coalesce(func.sum(SI.final_amount * share), 0).label("total_amount"),
-        func.coalesce(func.sum(SI.item_profit  * share), 0).label("total_profit"),
-    ).join(models.Sale).filter(
-        models.Sale.store_id     == store_id,
-        models.Sale.created_at   >= start_dt,
-        models.Sale.created_at   <= end_dt,
-        models.Sale.is_cancelled == False,
-    ).group_by(SI.product_id, SI.product_name).all()
+    # Davrda sotilgan (chek sanasi bo'yicha) − davrda qaytarilgan (qaytarish sanasi bo'yicha)
+    SI, S, R = models.SaleItem, models.Sale, models.SaleReturn
+    agg: dict = {}
+    for pid, name, qty, amount, profit in db.query(
+        SI.product_id, SI.product_name, func.sum(SI.quantity), func.sum(SI.final_amount), func.sum(SI.item_profit),
+    ).join(S).filter(
+        S.store_id == store_id, S.created_at >= start_dt, S.created_at <= end_dt,
+    ).group_by(SI.product_id, SI.product_name):
+        a = agg.setdefault(pid, {"name": name, "quantity": 0.0, "total_amount": 0.0, "total_profit": 0.0})
+        a["quantity"] += float(qty or 0); a["total_amount"] += float(amount or 0); a["total_profit"] += float(profit or 0)
+    for pid, name, qty, refund, cost in db.query(
+        R.product_id, R.product_name, func.sum(R.quantity), func.sum(R.refund_amount), func.sum(R.cost_amount),
+    ).join(S, S.id == R.sale_id).filter(
+        S.store_id == store_id, R.created_at >= start_dt, R.created_at <= end_dt,
+    ).group_by(R.product_id, R.product_name):
+        a = agg.setdefault(pid, {"name": name, "quantity": 0.0, "total_amount": 0.0, "total_profit": 0.0})
+        a["quantity"] -= float(qty or 0); a["total_amount"] -= float(refund or 0)
+        a["total_profit"] -= float(refund or 0) - float(cost or 0)
 
-    results = []
-    for row in sold:
-        net_qty = round(float(row.net_qty), 3)
-        if net_qty > 0:
-            results.append({
-                "name":         row.name,
-                "quantity":     net_qty,
-                "total_amount": round(float(row.total_amount), 2),
-                "total_profit": round(float(row.total_profit), 2),
-            })
-
+    results = [
+        {"name": a["name"], "quantity": round(a["quantity"], 3),
+         "total_amount": som(a["total_amount"]), "total_profit": som(a["total_profit"])}
+        for a in agg.values() if a["quantity"] > 0.0005
+    ]
     results.sort(key=lambda x: x["quantity"], reverse=True)
     return results[:limit]
 
@@ -249,16 +222,31 @@ async def create_expense(
     amount:   float           = Body(..., gt=0),
     category: str             = Body(...),
     notes:    Optional[str]   = Body(None),
+    payment_method: str       = Body("naqd", pattern="^(naqd|plastik)$"),
+    from_cash: bool           = Body(False),     # kassadan (smenadagi naqddan) to'landi
     db:       Session         = Depends(get_db),
     employee: models.Employee = Depends(get_current_employee),
 ):
-    """Chiqim qo'shish va barchaga xabar berish. ✅ Faqat admin."""
+    """Chiqim qo'shish va barchaga xabar berish. ✅ Faqat admin.
+    from_cash — pul kassadan olindi: smenaning kutilgan naqdidan ayiriladi (Z-hisobot to'g'ri chiqadi)."""
     role = employee.role.value if hasattr(employee.role, "value") else str(employee.role)
     if role not in ("admin", "super_admin"):
         raise HTTPException(403, "Chiqimni faqat admin qo'sha oladi")
     category = (category or "").strip()[:100] or "Boshqa"
-    data = schemas.ExpenseCreate(amount=amount, category=category, notes=notes)
-    exp  = crud.create_expense(db, data, employee.store_id, employee.id)
+    data = schemas.ExpenseCreate(amount=som(amount), category=category, notes=notes)
+    lock_store(db, employee.store_id)
+    shift_id = None
+    if from_cash:
+        if payment_method != "naqd":
+            raise HTTPException(400, "Kassadan faqat naqd to'lanadi")
+        try:
+            shift_id = cashbook.cash_shift_for_payment(db, employee, data.amount).id
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+    exp  = crud.create_expense(db, data, employee.store_id, employee.id, payment_method=payment_method, shift_id=shift_id)
+    audit_commit(db, employee, "expense.create",
+                 f"Chiqim: {exp.category} {fmt_money(exp.amount)} so'm ({'kassadan' if shift_id else payment_method})"
+                 + (f" — {exp.notes}" if exp.notes else ""), entity="expense", entity_id=exp.id)
     
     # WebSocket orqali xabar yuboramiz (Analitika yangilanishi uchun)
     await ws_manager.broadcast(
@@ -272,6 +260,8 @@ async def create_expense(
         "amount":     exp.amount,
         "category":   exp.category,
         "notes":      exp.notes,
+        "payment_method": exp.payment_method,
+        "from_cash":  exp.shift_id is not None,
         "created_at": exp.created_at.isoformat() if exp.created_at else None,
     }
 
@@ -292,6 +282,8 @@ def get_expenses(
             "amount":     e.amount,
             "category":   e.category,
             "notes":      e.notes,
+            "payment_method": e.payment_method or "naqd",
+            "from_cash":  e.shift_id is not None,
             "created_at": e.created_at.isoformat() if e.created_at else None,
         }
         for e in expenses
@@ -311,6 +303,12 @@ def delete_expense(
     ).first()
     if not exp:
         raise HTTPException(404, "Chiqim topilmadi")
+    if exp.shift_id:
+        sh = db.query(models.CashShift).filter(models.CashShift.id == exp.shift_id).first()
+        if sh and sh.closed_at:
+            raise HTTPException(400, "Bu chiqim yopilgan smenaga tegishli (Z-hisobot) — o'chirib bo'lmaydi")
+    audit(db, employee, "expense.delete", f"Chiqim o'chirildi: {exp.category} {fmt_money(exp.amount)} so'm",
+          entity="expense", entity_id=exp.id)
     db.delete(exp)
     db.commit()
     return {"message": "Chiqim o'chirildi"}

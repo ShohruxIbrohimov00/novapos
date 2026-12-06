@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { money, qty as fmtQty } from '@/lib/format';
 import { useAsync } from '@/lib/useAsync';
+import { useLive } from '@/lib/live';
 import { Button, EmptyState, Skeleton, Tabs } from '@/components/ui';
 import type { Dashboard, TopProduct } from './types';
 
@@ -17,9 +19,16 @@ function Kpi({ label, value, sub, tone, icon }: { label: string; value: string; 
   );
 }
 
-export function Overview({ qs, onGo }: { qs: string; onGo: (tab: 'debtors' | 'suppliers' | 'expenses') => void }) {
+export function Overview({ qs, onGo }: { qs: string; onGo: (tab: 'suppliers' | 'expenses') => void }) {
+  const nav = useNavigate();
   const dash = useAsync(() => api<Dashboard>(`/api/reports/dashboard?${qs}`), [qs]);
   const top = useAsync(() => api<TopProduct[]>(`/api/reports/top-products?${qs}&limit=50`), [qs]);
+  // Real vaqt: yangi sotuv, qaytarish, chiqim — ko'rsatkichlar yangilanadi
+  const liveTimer = useRef<ReturnType<typeof setTimeout>>();
+  useLive(['sale_created', 'sale_changed', 'expense_added', 'connected'], () => {
+    clearTimeout(liveTimer.current);
+    liveTimer.current = setTimeout(() => { dash.reload(); top.reload(); }, 800);
+  });
   const [sort, setSort] = useState<Sort>('total_amount');
   const [showAll, setShowAll] = useState(false);
   const d = dash.data;
@@ -40,7 +49,7 @@ export function Overview({ qs, onGo }: { qs: string; onGo: (tab: 'debtors' | 'su
       <section aria-label="Asosiy ko'rsatkichlar" className="rp-kpis rp-kpis--main">
         <Kpi tone="main" icon="fa-sack-dollar" label="Savdo" value={money(d.total_sales)} sub={`${d.sales_count} ta chek${d.returns > 0 ? ` · qaytarilgan ${money(d.returns)}` : ''}`} />
         <Kpi icon="fa-chart-line" label="Yalpi foyda" value={money(d.total_profit)} sub={d.total_sales > 0 ? `Savdodan ${margin}%` : 'Sotuvdan tushgan foyda'} tone={d.total_profit < 0 ? 'bad' : undefined} />
-        <Kpi icon="fa-scale-balanced" label="Sof foyda" value={money(d.net_profit)} sub={`Foyda − chiqimlar (${money(d.expenses)})`} tone={d.net_profit < 0 ? 'bad' : 'good'} />
+        <Kpi icon="fa-scale-balanced" label="Sof foyda" value={money(d.net_profit)} sub={d.stock_loss ? `Foyda − chiqimlar (${money(d.expenses)}) − ombor ${d.stock_loss > 0 ? 'zarari' : 'ortig\'i'} (${money(Math.abs(d.stock_loss))})` : `Foyda − chiqimlar (${money(d.expenses)})`} tone={d.net_profit < 0 ? 'bad' : 'good'} />
       </section>
 
       <section className="rp-card" aria-label="Pul qayerdan keldi">
@@ -58,7 +67,7 @@ export function Overview({ qs, onGo }: { qs: string; onGo: (tab: 'debtors' | 'su
         <div className="rp-card__head"><h2>Hozirgi holat</h2><span className="rp-muted">davrga bog'liq emas</span></div>
         <div className="rp-state">
           <div><span>Ombordagi tovar (tannarxda)</span><b>{money(d.inventory_cost)}</b><small>Sotilsa foyda: +{money(d.potential_profit)}</small></div>
-          <button type="button" onClick={() => onGo('debtors')}><span>Mijozlar bizga qarz</span><b className="tone-warn">{money(d.customer_debt)}</b><small>Qarzdorlar →</small></button>
+          <button type="button" onClick={() => nav('/customers?f=debt')}><span>Mijozlar bizga qarz</span><b className="tone-warn">{money(d.customer_debt)}</b><small>Nasiya daftari →</small></button>
           <button type="button" onClick={() => onGo('suppliers')}><span>Biz ta'minotchilarga qarz</span><b className="tone-danger">{money(d.supplier_debt)}</b><small>Ta'minotchilar →</small></button>
         </div>
       </section>

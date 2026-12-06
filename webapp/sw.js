@@ -11,14 +11,13 @@
  *   ✅ Oflayn sotuvlar client_uid bilan — ikki marta yozilmaydi
  */
 
-const VER      = '8.0.0';
+const VER      = '8.9.1';
 const C_STATIC = `nova-static-${VER}`;
 const C_PAGES  = `nova-pages-${VER}`;
 const C_API    = `nova-api-${VER}`;
 const ALL_C    = [C_STATIC, C_PAGES, C_API];
 
 const STATIC_FILES = [
-  '/static/js/printer.js',
   '/static/manifest.json',
   '/static/img/icon-192.png',
   '/static/img/icon-512.png',
@@ -69,6 +68,11 @@ self.addEventListener('install', e => {
       .then(() => self.skipWaiting())
   );
 });
+
+// Build belgisi — index.html dagi asset fayl nomlari (Vite har buildda hash'ni o'zgartiradi)
+function _buildId(html) {
+  return ((html || '').match(/\/static\/app\/assets\/[^"'\s>]+/g) || []).sort().join('|');
+}
 
 // index.html ichidagi /static/app/assets/... fayllarini keshga olish
 async function _cacheAppAssets(html) {
@@ -183,13 +187,23 @@ async function _swrPage(req) {
   const key    = (url.pathname === '/app' || url.pathname.startsWith('/app/')) ? '/app/'
                : url.pathname;
   const cached = await cache.match(key);
+  // Eski HTML matni — javob sahifaga qaytarilishidan OLDIN klonlanadi (keyin tanasi band bo'ladi)
+  const oldHtml = (cached && key === '/app/') ? cached.clone().text().catch(() => null) : Promise.resolve(null);
 
   const net = fetch(req)
     .then(res => {
       if (res.ok && !res.redirected) {
         cache.put(key, res.clone());
         // Yangi build chiqqan bo'lsa — uning fayllari ham darhol keshga (keyingi oflayn ochilish uchun)
-        if (key === '/app/') res.clone().text().then(_cacheAppAssets).catch(() => {});
+        // va ochiq oynalarga "yangi versiya tayyor" xabari (fayllar keshga tushgach — oflaynda ham ochiladi)
+        if (key === '/app/') {
+          Promise.all([res.clone().text(), oldHtml])
+            .then(async ([fresh, old]) => {
+              await _cacheAppAssets(fresh);
+              if (old !== null && _buildId(fresh) !== _buildId(old)) _notify({ type: 'APP_UPDATE_READY' });
+            })
+            .catch(() => {});
+        }
       }
       return res;
     })

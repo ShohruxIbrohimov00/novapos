@@ -7,7 +7,14 @@ import { UNIT_SHORT } from '@/lib/products';
 import { Badge, Button, Skeleton, useConfirm, useToast } from '@/components/ui';
 import { printText, receiptText } from '@/pages/pos/receipt';
 import { ReturnModal } from './ReturnModal';
-import { canReturn, METHOD, shortReceipt, type Sale, type SaleItem, type SaleReturn } from './types';
+import { canReturn, METHOD, receiptNo, type Sale, type SaleItem, type SaleReturn } from './types';
+
+/** Qatorning o'z summasi — yaxlitlash ulushisiz (qolgan miqdor × narx − chegirma ulushi) */
+function lineAmount(i: SaleItem): number {
+  if (i.subtotal == null) return i.final_amount;
+  const disc = (i.discount_amount ?? 0) * (i.sold_quantity ? i.quantity / i.sold_quantity : 1);
+  return Math.round(i.subtotal - disc);
+}
 
 export function SaleDetail({ sale, onChanged }: { sale: Sale; onChanged: () => void }) {
   const toast = useToast();
@@ -25,31 +32,38 @@ export function SaleDetail({ sale, onChanged }: { sale: Sale; onChanged: () => v
 
   const m = METHOD[sale.payment_method] ?? METHOD.naqd;
   const returnable = canReturn(sale);
-  const debt = sale.payment_method === 'nasiya' ? Math.max(0, sale.total_amount - sale.paid_amount) : 0;
+  const debt = sale.payment_method === 'nasiya' ? sale.debt_left : 0;
 
   const print = async () => {
     try {
-      await printText(receiptText({
-        number: shortReceipt(sale.receipt_number), date: sale.created_at, copy: true,
-        items: sale.items.map((i) => ({ id: i.product_id, name: i.product_name, unit: i.unit_type, price: i.unit_price, qty: i.quantity, fixedTotal: i.final_amount, stock: 0 })),
-        total: sale.total_amount, paid: sale.payment_method === 'nasiya' ? sale.paid_amount : Math.min(sale.paid_amount, sale.total_amount),
-        method: sale.payment_method, customer: sale.customer_name,
+      const msg = await printText(receiptText({
+        number: receiptNo(sale), date: sale.created_at, copy: true,
+        // Qator — o'z summasi; yaxlitlash alohida qator (chekdagi yig'indi jamiga mos)
+        items: sale.items.map((i) => ({ id: i.product_id, name: i.product_name, unit: i.unit_type, price: i.unit_price, qty: i.quantity, fixedTotal: lineAmount(i), stock: 0 })),
+        rounding: sale.items.length && sale.rounding_amount ? sale.rounding_amount : undefined,
+        // Nusxa — qaytarishlardan keyingi holat (qatorlar ham, jami ham)
+        total: sale.net_amount,
+        paid: sale.payment_method === 'nasiya' ? sale.paid_amount
+          : sale.payment_method === 'aralash' ? sale.paid_amount - (sale.card_amount ?? 0)
+          : Math.min(sale.paid_amount, sale.net_amount),
+        card: sale.card_amount, method: sale.payment_method, customer: sale.customer_name,
       }));
-      toast.show('Chek printerga yuborildi', 'success');
+      toast.show(msg, 'success');
     } catch (e) { toast.show((e as Error).message || 'Chop etilmadi', 'error'); }
   };
 
   const cancel = async () => {
     const ok = await confirm({
-      title: `Chek #${shortReceipt(sale.receipt_number)} bekor qilinsinmi?`,
+      title: `Chek #${receiptNo(sale)} bekor qilinsinmi?`,
       message: `Hamma tovar omborga qaytadi${sale.payment_method === 'nasiya' ? ", mijozning shu chek bo'yicha qarzi o'chiriladi" : ''}. Hisobotdan chiqadi. Buni ortga qaytarib bo'lmaydi.`,
       confirmText: 'Bekor qilish', cancelText: 'Yopish', danger: true,
     });
     if (!ok) return;
     setBusy(true);
     try {
-      await api(`/api/sales/${sale.id}/cancel`, 'POST');
-      toast.show('Chek bekor qilindi, tovarlar omborga qaytdi', 'success');
+      const r = await api<{ cash_refund?: number }>(`/api/sales/${sale.id}/cancel`, 'POST');
+      const cash = Math.round(r?.cash_refund ?? 0);
+      toast.show(cash > 0 ? `Chek bekor qilindi. Mijozga ${money(cash)} qaytaring` : 'Chek bekor qilindi, tovarlar omborga qaytdi', 'success');
       onChanged();
     } catch (e) { toast.show(e instanceof ApiError ? e.message : 'Bekor qilinmadi', 'error'); }
     finally { setBusy(false); }
@@ -59,7 +73,7 @@ export function SaleDetail({ sale, onChanged }: { sale: Sale; onChanged: () => v
     <div className="sl-detail">
       <div className="sl-detail__head">
         <div>
-          <div className="sl-detail__no">Chek #{shortReceipt(sale.receipt_number)}</div>
+          <div className="sl-detail__no">Chek #{receiptNo(sale)}</div>
           <div className="sl-detail__date">{dateTime(sale.created_at)}{sale.employee_name && ` · ${sale.employee_name}`}</div>
         </div>
         {sale.is_cancelled ? <Badge tone="red">Bekor qilingan</Badge> : <Badge tone={m.tone}>{m.label}</Badge>}
@@ -71,11 +85,16 @@ export function SaleDetail({ sale, onChanged }: { sale: Sale; onChanged: () => v
 
       <div className="sl-sums">
         <div><span>Jami</span><b className="tone-primary">{money(sale.total_amount)}</b></div>
-        {sale.payment_method !== 'nasiya' && sale.paid_amount > 0 && <div><span>To'landi</span><b>{money(sale.paid_amount)}</b></div>}
+        {sale.payment_method === 'aralash' && <>
+          <div><span>Karta</span><b>{money(sale.card_amount ?? 0)}</b></div>
+          <div><span>Naqd</span><b>{money(sale.paid_amount - (sale.card_amount ?? 0))}</b></div>
+        </>}
+        {sale.payment_method !== 'nasiya' && sale.payment_method !== 'aralash' && sale.paid_amount > 0 && <div><span>To'landi</span><b>{money(sale.paid_amount)}</b></div>}
         {sale.change_amount > 0 && <div><span>Qaytim</span><b>{money(sale.change_amount)}</b></div>}
         {sale.payment_method === 'nasiya' && <div><span>Oldindan to'langan</span><b>{money(sale.paid_amount)}</b></div>}
         {debt > 0 && <div><span>Qarzga</span><b className="tone-danger">{money(debt)}</b></div>}
         {sale.refunded_amount > 0 && <div><span>Qaytarilgan</span><b className="tone-danger">−{money(sale.refunded_amount)}</b></div>}
+        {sale.refunded_amount > 0 && <div><span>Qoldi</span><b>{money(sale.net_amount)}</b></div>}
       </div>
 
       {sale.customer_name && (
@@ -95,7 +114,7 @@ export function SaleDetail({ sale, onChanged }: { sale: Sale; onChanged: () => v
                   {i.returned_quantity > 0 && <em> · {fmtQty(i.returned_quantity)} qaytarilgan</em>}</span>
               </div>
               <div className="sl-items__r">
-                <b>{money(i.final_amount, false)}</b>
+                <b>{money(lineAmount(i), false)}</b>
                 {returnable && (
                   <button type="button" className="sl-retbtn" onClick={() => setRetItem(i)} aria-label={`${i.product_name} — qaytarish`}>
                     <i className="fa-solid fa-rotate-left" aria-hidden="true" /> Qaytarish
@@ -104,6 +123,13 @@ export function SaleDetail({ sale, onChanged }: { sale: Sale; onChanged: () => v
               </div>
             </li>
           ))}
+          {/* Yaxlitlash — alohida qator (qatorlar o'z summasi bilan: 4 000, 38 000 — 4 031 emas) */}
+          {!!sale.rounding_amount && (
+            <li className="sl-items__round">
+              <span>Yaxlitlash</span>
+              <b>{sale.rounding_amount > 0 ? '+' : '−'}{money(Math.abs(sale.rounding_amount), false)}</b>
+            </li>
+          )}
         </ul>
       )}
       {!returnable && !sale.is_cancelled && sale.items.length > 0 && (
@@ -117,9 +143,16 @@ export function SaleDetail({ sale, onChanged }: { sale: Sale; onChanged: () => v
             <ul className="sl-rets">
               {returns.map((r) => (
                 <li key={r.id}>
-                  <div><b>{r.product_name}</b> × {fmtQty(r.quantity)}
-                    <small>{dateTime(r.created_at)} · {r.employee_name}{r.reason && ` · ${r.reason}`}</small></div>
-                  <b className="tone-danger">−{money(r.refund_amount, false)}</b>
+                  <div className="sl-rets__head">
+                    <b className="sl-rets__name">{r.product_name}</b>
+                    <b className="sl-rets__sum tone-danger">−{money(r.refund_amount)}</b>
+                  </div>
+                  <div className="sl-rets__meta">
+                    <span><i className="fa-solid fa-box" aria-hidden="true" /> × {fmtQty(r.quantity)}</span>
+                    <span><i className="fa-regular fa-clock" aria-hidden="true" /> {dateTime(r.created_at)}</span>
+                    {r.employee_name && <span><i className="fa-solid fa-user" aria-hidden="true" /> {r.employee_name}</span>}
+                  </div>
+                  {r.reason && <div className="sl-rets__reason"><span>Sabab:</span> {r.reason}</div>}
                 </li>
               ))}
             </ul>
