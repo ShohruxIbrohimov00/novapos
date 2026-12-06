@@ -7,11 +7,13 @@ import { getPrinterSettings } from '@/lib/printer';
 import { getScaleSettings } from '@/lib/scale';
 import { useAsync } from '@/lib/useAsync';
 import { useBreakpoint } from '@/lib/useBreakpoint';
+import { useInstall } from '@/lib/install';
 import { Page, useConfirm, useToast } from '@/components/ui';
 import { Profile, StoreSection } from './Account';
 import { Employees } from './Employees';
 import { Printer } from './Printer';
 import { Scale } from './Scale';
+import { Install } from './Install';
 import { Subscription } from './Subscription';
 import { System } from './System';
 import type { Employee, Me, StoreInfo } from './types';
@@ -21,7 +23,7 @@ import '../sales/sales.css';
 import '../reports/reports.css';
 import './settings.css';
 
-type Sec = 'profile' | 'store' | 'staff' | 'subscription' | 'printer' | 'scale' | 'system';
+type Sec = 'profile' | 'store' | 'staff' | 'subscription' | 'printer' | 'scale' | 'install' | 'system';
 
 interface Item { key: Sec; icon: string; title: string; sub?: string; tone?: 'danger' | 'warning' }
 
@@ -55,6 +57,7 @@ export function SettingsPage() {
   const cashiers = (staff.data ?? []).filter((e) => e.role === 'sotuvchi' && e.is_active).length;
   const pr = getPrinterSettings();
   const sc = getScaleSettings();
+  const inst = useInstall();
 
   const items: Item[] = useMemo(() => {
     const own: Item[] = [
@@ -72,14 +75,18 @@ export function SettingsPage() {
     const device: Item[] = [
       { key: 'printer', icon: 'fa-print', title: 'Chek printer', sub: PRINTER_LABEL[pr.method ?? 'auto'] ?? String(pr.method) },
       { key: 'scale', icon: 'fa-scale-balanced', title: 'Tarozi shtrix-kodi', sub: sc.enabled ? `Yoqilgan · ${sc.prefixes}` : "O'chirilgan" },
+      {
+        key: 'install', icon: 'fa-mobile-screen-button', title: "Ilovani o'rnatish",
+        sub: inst.installed ? "O'rnatilgan" : "Ekranga qo'shish — oflayn ham ishlaydi",
+      },
       { key: 'system', icon: 'fa-sliders', title: 'Tizim', sub: "Til, tungi rejim, oflayn sotuvlar, kesh" },
     ];
     return [...own, ...shop, ...device];
-  }, [admin, user?.full_name, store.data?.name, staff.data, cashiers, days, pr.method, sc.enabled, sc.prefixes]);
+  }, [admin, user?.full_name, store.data?.name, staff.data, cashiers, days, pr.method, sc.enabled, sc.prefixes, inst.installed]);
 
   const groups: { title: string; keys: Sec[] }[] = admin
-    ? [{ title: 'Men', keys: ['profile'] }, { title: "Do'kon", keys: ['store', 'staff', 'subscription'] }, { title: 'Shu qurilma', keys: ['printer', 'scale', 'system'] }]
-    : [{ title: 'Men', keys: ['profile'] }, { title: 'Shu qurilma', keys: ['printer', 'scale', 'system'] }];
+    ? [{ title: 'Men', keys: ['profile'] }, { title: "Do'kon", keys: ['store', 'staff', 'subscription'] }, { title: 'Shu qurilma', keys: ['install', 'printer', 'scale', 'system'] }]
+    : [{ title: 'Men', keys: ['profile'] }, { title: 'Shu qurilma', keys: ['install', 'printer', 'scale', 'system'] }];
 
   // Sotuvchi do'kon bo'limlariga havola bilan kirsa — profilga
   const allowed = items.some((i) => i.key === sec);
@@ -98,6 +105,7 @@ export function SettingsPage() {
     subscription: <Subscription me={me.data} onChanged={me.reload} />,
     printer: <Printer />,
     scale: <Scale />,
+    install: <Install />,
     system: <System />,
   };
 

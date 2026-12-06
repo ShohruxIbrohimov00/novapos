@@ -133,3 +133,9 @@
 .st-lang > button { min-width: 52px; font-weight: 800; }
 .st-lang { height: 40px; }
 .st-lang > button[aria-checked='true']:last-child { color: var(--primary); }
+
+/* ── Ilovani o'rnatish ── */
+.st-inst__lead { margin: 0; color: var(--text2); font-size: var(--fs-sm); line-height: 1.5; }
+.st-inst__steps { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: var(--s2); font-size: var(--fs-sm); line-height: 1.45; }
+.st-inst__steps i { color: var(--primary); margin-left: 4px; }
+.st-inst__note { color: var(--text3); font-size: var(--fs-xs); }
