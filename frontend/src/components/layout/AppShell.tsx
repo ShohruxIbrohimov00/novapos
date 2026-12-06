@@ -53,8 +53,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const confirm = useConfirm();
 
   const toast = useToast();
+  const isSuper = user?.role === 'super_admin';
   const logout = async () => {
-    const ok = await confirm({ title: 'Tizimdan chiqish', message: 'Kassadan chiqmoqchimisiz?', confirmText: 'Chiqish', danger: true });
+    const ok = await confirm({ title: 'Tizimdan chiqish', message: isSuper ? 'SuperAdmin paneldan chiqmoqchimisiz?' : 'Kassadan chiqmoqchimisiz?', confirmText: 'Chiqish', danger: true });
     if (!ok) return;
     const r = await doLogout();
     if (!r.ok) toast.show(`${r.pending} ta oflayn sotuv hali serverga yuborilmagan. Internetga ulanib, yuborilishini kuting.`, 'error');
@@ -119,6 +120,13 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <nav className="bottomnav" aria-label="Asosiy menyu">
         {links.map((l) => <NavItem key={l.to} link={l} path={path} />)}
+        {/* Superadmin'da "Sozlama" sahifasi yo'q — telefonda chiqish shu yerda */}
+        {isSuper && (
+          <button type="button" className="nav-item nav-item--danger" onClick={logout} title="Chiqish">
+            <i className="fa-solid fa-right-from-bracket" aria-hidden="true" />
+            <span className="nav-item__label">Chiqish</span>
+          </button>
+        )}
       </nav>
     </div>
     </>

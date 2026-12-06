@@ -24,6 +24,9 @@
 .nav-item__label { font-size: 10px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .nav-item:hover:not(.is-active) { background: var(--surface2); color: var(--text); }
 .nav-item.is-active { background: var(--primary-s); color: var(--primary); }
+button.nav-item { background: none; border: 0; font: inherit; cursor: pointer; }
+.nav-item--danger { color: var(--danger); }
+.nav-item--danger:hover:not(.is-active) { background: var(--danger-s); color: var(--danger); }
 
 /* ── Telefon: pastki menyu ── */
 .sidebar { display: none; }
