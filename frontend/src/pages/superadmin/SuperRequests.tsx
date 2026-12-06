@@ -56,7 +56,7 @@ export function SuperRequests() {
                   <small className="st-muted">{r.admin_name} · {dateTime(r.created_at)}</small>
                   {r.status === 'pending' && (
                     <div className="sa-req__acts">
-                      <Button size="sm" variant="success" icon="fa-check" loading={busy === r.id} onClick={() => act(r, 'approve')}>Tasdiqlash</Button>
+                      <Button size="sm" variant="primary" icon="fa-check" loading={busy === r.id} onClick={() => act(r, 'approve')}>Tasdiqlash</Button>
                       <Button size="sm" variant="danger-soft" icon="fa-xmark" disabled={busy === r.id} onClick={() => act(r, 'reject')}>Rad etish</Button>
                     </div>
                   )}
@@ -66,7 +66,7 @@ export function SuperRequests() {
           </ul>
         )}
       <Modal open={!!img} onClose={() => setImg(null)} title={img ? `${img.store_name} — ${money(img.amount)}` : ''} wide
-             footer={img?.status === 'pending' ? <><Button variant="danger-soft" icon="fa-xmark" onClick={() => img && act(img, 'reject')}>Rad etish</Button><Button variant="success" icon="fa-check" onClick={() => img && act(img, 'approve')}>Tasdiqlash</Button></> : undefined}>
+             footer={img?.status === 'pending' ? <><Button variant="danger-soft" icon="fa-xmark" onClick={() => img && act(img, 'reject')}>Rad etish</Button><Button variant="primary" icon="fa-check" onClick={() => img && act(img, 'approve')}>Tasdiqlash</Button></> : undefined}>
         {img?.proof_url && <img className="sa-proof" src={img.proof_url} alt="To'lov cheki" />}
       </Modal>
     </Page>

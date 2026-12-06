@@ -3,9 +3,13 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { getToken } from './lib/auth';
 import { setAuthToken } from './lib/db';
+import { startI18n } from './lib/i18n';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/components.css';
+
+// Interfeys tili (o'zbekcha / ruscha) — ekrandagi matnlar tanlangan tilda ko'rsatiladi
+startI18n();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -36,21 +36,6 @@ def test_react_app_served(client, path):
     assert r.headers["cache-control"] == "no-cache"
 
 
-def test_app_has_version_meta(client):
-    assert 'name="app-version"' in client.get("/app/").text
-
-
-def test_version_json_matches_index(client):
-    import re
-    html = client.get("/app/").text
-    v = re.search(r'name="app-version" content="([^"]+)"', html).group(1)
-    data = client.get("/static/app/version.json").json()
-    assert data["version"] == v
-    for a in data["assets"]:
-        assert client.get(a).status_code == 200, a
-        assert a in html or a.endswith(".js") or a.endswith(".css")
-
-
 def test_service_worker(client):
     r = client.get("/sw.js")
     assert r.status_code == 200

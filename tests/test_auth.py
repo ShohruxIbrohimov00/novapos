@@ -22,7 +22,7 @@ def test_register_duplicate_username_rejected(client):
     name = f"dup{_uid()}"
     register(client, username=name)
     r = client.post("/api/auth/register-store", json={
-        "store_name": "X", "full_name": "Ism", "username": name, "password": "pass1234", "pin_code": "1234"})
+        "store_name": "X", "full_name": "Ism", "username": name, "password": "pass1234", "pin_code": "2580"})
     assert r.status_code == 400
     assert "band" in r.json()["detail"]
 
@@ -40,7 +40,7 @@ def test_register_duplicate_username_rejected(client):
 ])
 def test_register_validation(client, field, value, msg):
     data = {"store_name": "Do'kon", "full_name": "Ism Familiya", "username": f"u{_uid()}",
-            "password": "pass1234", "pin_code": "1234", field: value}
+            "password": "pass1234", "pin_code": "2580", field: value}
     r = client.post("/api/auth/register-store", json=data)
     assert r.status_code == 400, r.text
     assert msg in r.json()["detail"]
@@ -68,7 +68,7 @@ def test_login_is_case_insensitive(client, owner):
 
 
 def test_login_pin(client, owner):
-    r = client.post("/api/auth/login-pin", json={"username": owner.info["username"], "pin_code": "1234"})
+    r = client.post("/api/auth/login-pin", json={"username": owner.info["username"], "pin_code": "2580"})
     assert r.status_code == 200, r.text
     assert r.json()["access_token"]
 
@@ -101,9 +101,9 @@ def test_change_password_wrong_old(owner):
 
 
 def test_change_pin(client, owner):
-    r = owner.post("/api/auth/change-pin", {"old_pin": "1234", "new_pin": "5678"})
+    r = owner.post("/api/auth/change-pin", {"old_pin": "2580", "new_pin": "2468"})
     assert r.status_code == 200, r.text
-    ok = client.post("/api/auth/login-pin", json={"username": owner.info["username"], "pin_code": "5678"})
+    ok = client.post("/api/auth/login-pin", json={"username": owner.info["username"], "pin_code": "2468"})
     assert ok.status_code == 200
 
 

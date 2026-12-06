@@ -1,14 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useAppUpdate } from '@/lib/appUpdate';
 import { Link, useLocation } from 'react-router-dom';
 import { getUser } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
+import { useLang } from '@/lib/i18n';
 import { useConfirm, useToast } from '@/components/ui';
-import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { isImpersonating, logout as doLogout } from '@/lib/session';
 import { isActive, navLinks, type NavLink } from './nav';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import './shell.css';
 
-const ROLE_LABEL: Record<string, string> = { admin: 'Administrator', sotuvchi: 'Kassir', cashier: 'Kassir', super_admin: 'SuperAdmin' };
+const ROLE_LABEL: Record<string, string> = { admin: "Do'kon egasi", sotuvchi: 'Sotuvchi', cashier: 'Sotuvchi', super_admin: 'SuperAdmin' };
 
 function NavItem({ link, path }: { link: NavLink; path: string }) {
   const active = isActive(link, path);
@@ -40,11 +42,13 @@ function useOnline() {
  * Kompyuter (1440+): keng yon menyu — do'kon nomi, foydalanuvchi, tema, chiqish.
  */
 export function AppShell({ children }: { children: ReactNode }) {
+  const update = useAppUpdate();
   const user = getUser();
   const loc = useLocation();
   const path = '/app' + (loc.pathname === '/' ? '' : loc.pathname);
   const links = navLinks(user?.role);
   const [theme, toggleTheme] = useTheme();
+  const [lang, setLang] = useLang();
   const online = useOnline();
   const confirm = useConfirm();
 
@@ -85,10 +89,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               <small>{user ? ROLE_LABEL[user.role] ?? '' : ''}</small>
             </div>
           </div>
-          <span className={`net-dot${online ? ' is-on' : ''}`} title={online ? 'Internet bor' : "Internet yo'q"} />
           <button type="button" className="sidebar__btn" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Kunduzgi rejim' : 'Tungi rejim'}>
             <i className={`fa-solid ${theme === 'dark' ? 'fa-sun' : 'fa-moon'}`} aria-hidden="true" />
             <span className="sidebar__btnlabel">{theme === 'dark' ? 'Kunduzgi rejim' : 'Tungi rejim'}</span>
+          </button>
+          <button type="button" className="sidebar__btn" onClick={() => setLang(lang === 'ru' ? 'uz' : 'ru')}
+                  aria-label={lang === 'ru' ? "O'zbek tiliga o'tish" : 'Переключить на русский'} translate="no">
+            <i className="fa-solid fa-language" aria-hidden="true" />
+            <span className="sidebar__btnlabel">{lang === 'ru' ? "O'zbekcha" : 'Русский'}</span>
           </button>
           <button type="button" className="sidebar__btn sidebar__btn--danger" onClick={logout} aria-label="Chiqish">
             <i className="fa-solid fa-right-from-bracket" aria-hidden="true" />
@@ -99,8 +107,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className="shell__main">
         {!online && <div className="offline-bar" role="status"><i className="fa-solid fa-wifi" aria-hidden="true" /> Internet yo'q — ma'lumotlar keshdan</div>}
+        {update.ready && (
+          <div className="update-bar" role="status">
+            <span><i className="fa-solid fa-circle-arrow-up" aria-hidden="true" /> Yangi versiya tayyor</span>
+            <button type="button" onClick={update.apply}>Yangilash</button>
+          </div>
+        )}
         {/* Sahifadagi xato faqat sahifani almashtiradi — menyu ishlab turadi */}
-        <ErrorBoundary resetKey={loc.pathname}>{children}</ErrorBoundary>
+        <ErrorBoundary resetKey={path}>{children}</ErrorBoundary>
       </div>
 
       <nav className="bottomnav" aria-label="Asosiy menyu">

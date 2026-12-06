@@ -1,5 +1,9 @@
 // Brauzerdagi kutilmagan xatolarni serverga yuborish (server logida ko'rinadi).
-import { currentVersion } from './appUpdate';
+// Build vaqti (index.html dagi skript fayli nomi) — qaysi versiyada xato bo'lganini bilish uchun
+function currentVersion(): string | null {
+  const s = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/"]');
+  return s?.src.split('/').pop() ?? null;
+}
 
 const MAX_PER_SESSION = 5;
 let sent = 0;

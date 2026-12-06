@@ -7,10 +7,15 @@ import { del, getAll, put } from './db';
 export interface SalePayload {
   store_id: number;
   customer_id: number | null;
-  payment_method: 'naqd' | 'plastik' | 'nasiya';
+  payment_method: 'naqd' | 'plastik' | 'nasiya' | 'aralash';
   paid_amount: number;
+  /** Aralash to'lov: karta qismi */
+  card_amount?: number;
+  /** Yaxlitlash, so'm (−999..999) */
+  rounding?: number;
   client_uid: string;
-  items: { product_id: number; quantity: number; price_out: number }[];
+  /** discount_amount — qator chegirmasi + chek chegirmasining ulushi, so'mda */
+  items: { product_id: number; quantity: number; price_out: number; discount_amount?: number }[];
   is_offline?: boolean;
   offline_created_at?: string;
 }

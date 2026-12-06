@@ -75,7 +75,7 @@ export function CategoriesModal({ open, onClose, categories, counts, onChanged, 
                   <i className="fa-solid fa-tag" aria-hidden="true" /> {c.name}
                 </button>
               ) : (
-                <span className="inv-catlist__name"><i className="fa-solid fa-tag" aria-hidden="true" /> {c.name}</span>
+                <span className="inv-catlist__name" translate="no"><i className="fa-solid fa-tag" aria-hidden="true" /> {c.name}</span>
               )}
               {counts && <span className="inv-catlist__count">{counts[c.id] ?? 0} ta</span>}
               {admin && !onPick && <IconButton icon="fa-trash-can" label={`${c.name} — o'chirish`} className="inv-danger-icon" onClick={() => remove(c)} />}

@@ -19,10 +19,13 @@ from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import datetime
 
-from app import models, crud, schemas
+from app import models, crud, schemas, cashbook
 from app.database import get_db
+from app.timezone_utils import now_tashkent
 from app.dependencies import get_current_employee
 from app.websocket_manager import ws_manager
+from app import security
+from app.audit import audit, audit_commit
 
 router = APIRouter(tags=["Employees"])
 
@@ -160,18 +163,17 @@ def create_employee(
     if db.query(models.Employee).filter(models.Employee.username == username).first():
         raise HTTPException(400, f"'{username}' username allaqachon band")
 
-    if not data.pin_code.isdigit() or len(data.pin_code) < 4:
-        raise HTTPException(400, "PIN kamida 4 ta raqamdan iborat bo'lsin")
-
-    if len(data.password) < 4:
-        raise HTTPException(400, "Parol kamida 4 belgi bo'lsin")
+    security.check_pin(data.pin_code)
+    security.check_password(data.password, username)
 
     # Ma'lumotlarni to'g'irlab crud ga uzatish
     data.username  = username
     data.role      = _ROLE_MAP[role_str]
     data.store_id  = employee.store_id
 
-    return _fmt(crud.create_employee(db, data))
+    new = crud.create_employee(db, data)
+    audit_commit(db, employee, "employee.create", f"Xodim qo'shildi: {new.full_name} (@{new.username})", entity="employee", entity_id=new.id)
+    return _fmt(new)
 
 
 @router.get("/{employee_id}")
@@ -199,6 +201,7 @@ def update_employee(
     """
     _require_admin(employee)
     target = _get_emp_in_store(db, employee_id, employee.store_id)
+    before = (target.full_name, target.username, target.role.value if hasattr(target.role, "value") else str(target.role))
 
     if data.full_name:
         target.full_name = data.full_name.strip()
@@ -218,8 +221,24 @@ def update_employee(
             raise HTTPException(400, "O'z rolingizni o'zgartira olmaysiz")
         if data.role not in _ROLE_MAP:
             raise HTTPException(400, f"Noto'g'ri rol: '{data.role}'")
-        target.role = _ROLE_MAP[data.role]
+        new_role = _ROLE_MAP[data.role]
+        # ✅ Rol o'zgartirish orqali ham chegaradan oshmasin: 1 ta admin, 3 ta faol sotuvchi
+        if new_role != target.role and target.is_active:
+            same = db.query(models.Employee).filter(
+                models.Employee.store_id == employee.store_id, models.Employee.is_active == True,  # noqa: E712
+                models.Employee.role == new_role, models.Employee.id != target.id,
+            ).count()
+            if new_role == models.EmployeeRole.admin and same >= 1:
+                raise HTTPException(400, "Do'konda faqat 1 ta admin bo'lishi mumkin")
+            if new_role == models.EmployeeRole.cashier and same >= 3:
+                raise HTTPException(400, "Maksimal 3 ta sotuvchi bo'lishi mumkin")
+        target.role = new_role
 
+    after = (target.full_name, target.username, target.role.value if hasattr(target.role, "value") else str(target.role))
+    if after != before:
+        audit(db, employee, "employee.update",
+              f"Xodim tahrirlandi: {before[0]} (@{before[1]}, {before[2]}) → {after[0]} (@{after[1]}, {after[2]})",
+              entity="employee", entity_id=target.id)
     db.commit(); db.refresh(target)
     return _fmt(target)
 
@@ -234,7 +253,11 @@ def reset_password(
     """Admin xodimning parolini yangilaydi"""
     _require_admin(employee)
     target = _get_emp_in_store(db, employee_id, employee.store_id)
+    security.check_password(data.new_password, target.username)
     target.hashed_password = crud.hash_password(data.new_password)
+    security.revoke_sessions(target)            # xodimning hamma qurilmalari qayta kirsin
+    target.failed_logins, target.locked_until = 0, None
+    audit(db, employee, "employee.reset", f"{target.full_name}: parol tiklandi (hamma qurilmalardan chiqarildi)", entity="employee", entity_id=target.id)
     db.commit()
     return {"status": "success", "message": "Parol yangilandi"}
 
@@ -254,7 +277,11 @@ def reset_pin(
     if not data.new_pin.isdigit():
         raise HTTPException(400, "PIN faqat raqamlardan iborat bo'lsin")
     target = _get_emp_in_store(db, employee_id, employee.store_id)
+    security.check_pin(data.new_pin)
     target.pin_code = crud.hash_pin(data.new_pin)
+    security.revoke_sessions(target)
+    target.failed_logins, target.locked_until = 0, None
+    audit(db, employee, "employee.reset", f"{target.full_name}: PIN tiklandi (hamma qurilmalardan chiqarildi)", entity="employee", entity_id=target.id)
     db.commit()
     return {"status": "success", "message": "PIN yangilandi"}
 
@@ -278,7 +305,7 @@ def toggle_employee(
         store = db.query(models.Store).filter(
             models.Store.id == employee.store_id
         ).first()
-        if store and store.subscription_expires_at and store.subscription_expires_at < datetime.utcnow():
+        if store and store.subscription_expires_at and store.subscription_expires_at < now_tashkent():
             raise HTTPException(
                 400,
                 "Obuna muddati tugagan. Avval obunani yangilang, so'ng xodimlarni faollashtiring."
@@ -296,6 +323,10 @@ def toggle_employee(
             raise HTTPException(400, "Limit to'ldi: maks 4 ta faol xodim (1 Admin + 3 Sotuvchi)")
 
     target.is_active = not target.is_active
+    if not target.is_active:
+        security.revoke_sessions(target)        # bloklangan xodim darhol chiqariladi
+    audit(db, employee, "employee.block", f"{target.full_name}: {'faollashtirildi' if target.is_active else 'bloklandi'}",
+          entity="employee", entity_id=target.id)
     db.commit(); db.refresh(target)
 
     return {
@@ -319,6 +350,8 @@ def delete_employee(
 
     target = _get_emp_in_store(db, employee_id, employee.store_id)
     target.is_active = False
+    security.revoke_sessions(target)
+    audit(db, employee, "employee.delete", f"Xodim o'chirildi: {target.full_name} (@{target.username})", entity="employee", entity_id=target.id)
     db.commit()
     return {
         "status":  "success",
@@ -336,18 +369,10 @@ def get_employee_stats(
     _require_admin(employee)
     target = _get_emp_in_store(db, employee_id, employee.store_id)
 
-    result = db.query(
-        func.count(models.Sale.id).label("total_sales"),
-        func.coalesce(func.sum(models.Sale.total_amount), 0).label("total_amount"),
-        func.coalesce(func.sum(models.Sale.total_profit), 0).label("total_profit"),
-    ).filter(
-        models.Sale.employee_id  == employee_id,
-        models.Sale.is_cancelled == False,
-    ).first()
-
+    t = cashbook.period_totals(db, employee.store_id, None, None, employee_id=employee_id)
     return {
         **_fmt(target),
-        "total_sales":  result.total_sales              if result else 0,
-        "total_amount": float(result.total_amount or 0) if result else 0.0,
-        "total_profit": float(result.total_profit or 0) if result else 0.0,
+        "total_sales":  t["sales_count"],
+        "total_amount": t["net_sales"],      # qaytarishlar ayirilgan
+        "total_profit": t["profit"],
     }

@@ -5,10 +5,10 @@ import { parseNum, qty as fmtQty } from '@/lib/format';
 import { UNIT_SHORT, type Product, type Unit } from '@/lib/products';
 import { useProducts } from '@/lib/useProducts';
 import { useScanner } from '@/lib/useScanner';
-import { Button, Field, IconButton, Page, Tabs, useToast, NumField } from '@/components/ui';
+import { Button, Field, IconButton, Page, Tabs, useToast } from '@/components/ui';
 import { currentLimits } from './LimitsPanel';
 import { useCategories } from './data';
-import { BarcodeField, CategorySelect, Margin, QtyInput, UnitPills } from './fields';
+import { BarcodeField, CategorySelect, Margin, NumField, QtyInput, UnitPills } from './fields';
 import './products.css';
 
 type Mode = 'single' | 'group';
@@ -183,7 +183,7 @@ export function NewProductPage() {
         <Field ref={nameRef} label="Tovar nomi" required placeholder="Masalan: Coca-Cola 1.5L" value={name} error={errors.name}
                onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: '' })); }} maxLength={120} />
         <div className="pf-grid2">
-          <NumField label="PLU kod" hint="Kassada tez chaqirish uchun (ixtiyoriy)" placeholder="12" decimals={false}
+          <NumField label="PLU kod" hint="Kassada tez chaqirish uchun" placeholder="Ixtiyoriy" decimals={false}
                     value={plu} onValue={(v) => { setPlu(v); setErrors((x) => ({ ...x, plu: '' })); }}
                     error={errors.plu || (pluOwner ? `Band: ${pluOwner.name}` : null)} maxLength={6} />
           <CategorySelect value={catId} onChange={setCatId} categories={categories} onCreated={reloadCats} />
@@ -194,7 +194,7 @@ export function NewProductPage() {
         <div className="pf-card__head"><span>O'lchov birligi</span></div>
         <UnitPills value={unit} onChange={(u) => { setUnit(u); setQty(''); setQtyKey((k) => k + 1); }} />
         <QtyInput key={qtyKey} label={`Boshlang'ich qoldiq (${UNIT_SHORT[unit]})`} value={qty} onValue={setQty} unit={unit} />
-        <div className="pf-grid2">
+        <div className="pf-pair">
           <NumField label="Kelish narxi" isMoney placeholder="0" value={priceIn} onValue={setPriceIn} error={errors.priceIn} className="pf-price-in" />
           <NumField label="Sotuv narxi" required isMoney placeholder="0" value={priceOut} onValue={(v) => { setPriceOut(v); setErrors((x) => ({ ...x, priceOut: '' })); }}
                     error={errors.priceOut} className="pf-price-out" />
@@ -215,7 +215,7 @@ export function NewProductPage() {
         <Field label="Umumiy nom" required placeholder="Masalan: Coca-Cola" value={gName} onChange={(e) => setGName(e.target.value)} maxLength={100} />
         <CategorySelect value={gCat} onChange={setGCat} categories={categories} onCreated={reloadCats} />
         <UnitPills value={gUnit} onChange={setGUnit} />
-        <div className="pf-grid2">
+        <div className="pf-pair">
           <NumField label="Kelish narxi (hammasiga)" isMoney placeholder="0" value={gIn} onValue={setGIn} />
           <NumField label="Sotuv narxi (hammasiga)" isMoney placeholder="0" value={gOut} onValue={setGOut} />
         </div>
@@ -248,7 +248,7 @@ export function NewProductPage() {
       </ol>
       <Button variant="ghost" block icon="fa-plus" onClick={() => setVariants((vs) => [...vs, emptyVariant()])}>Yana tur qo'shish</Button>
       <div className="pf-savebar">
-        <Button type="submit" size="lg" block variant="success" icon="fa-check-double" loading={gSaving}>Hammasini saqlash</Button>
+        <Button type="submit" size="lg" block variant="primary" icon="fa-check-double" loading={gSaving}>Hammasini saqlash</Button>
       </div>
     </form>
   );

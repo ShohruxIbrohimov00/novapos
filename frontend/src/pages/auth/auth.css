@@ -1,73 +1,199 @@
 /* ═══ KIRISH / RO'YXATDAN O'TISH ═══
-   Telefon: bitta karta · Kompyuter (1024+): chapda tanishtiruv, o'ngda forma */
-.au-page { height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; display: grid; background: var(--bg); position: relative; }
-@media (min-width: 1024px) { .au-page { grid-template-columns: minmax(0, 1fr) minmax(460px, 560px); } }
-.au-theme { position: absolute; top: max(var(--s3), env(safe-area-inset-top)); right: var(--s3); z-index: 2; }
+   Tanishtiruv sahifasi uslubida: siyoh-ko'k chap panel (kompyuter), o'ngda forma.
+   Telefon/planshet: bitta ustun, tepada logo, til va mavzu. */
+.ap {
+  --ap-ink: #14213d;
+  height: 100vh; height: 100dvh; display: grid; background: var(--surface);
+  /* body'da overflow:hidden — shu sababli sahifa o'zi aylantiriladi (PIN tugmalari kesilib qolmasin) */
+  overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+}
+[data-theme='dark'] .ap { --ap-ink: #0a1222; }
+@media (min-width: 1024px) { .ap { grid-template-columns: minmax(380px, 5fr) 7fr; } }
 
-.au-side { display: none; }
+/* ── Chap panel ── */
+.ap-side { display: none; }
 @media (min-width: 1024px) {
-  .au-side {
-    display: flex; flex-direction: column; justify-content: center; gap: var(--s5); padding: var(--s8);
-    background: linear-gradient(150deg, var(--primary), #7c3aed); color: #fff;
+  .ap-side {
+    position: sticky; top: 0; height: 100vh; height: 100dvh;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 32px;
+    padding: 36px clamp(32px, 4vw, 56px); background: var(--ap-ink); color: #e7ecf5; overflow: hidden;
   }
-  .au-side h2 { margin: 0; font-size: 34px; line-height: 1.2; font-weight: 900; max-width: 520px; }
-  .au-side ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s3); font-size: var(--fs-md); font-weight: 600; }
-  .au-side li i { width: 28px; opacity: .9; }
-  .au-side .brand-mark { background: rgba(255, 255, 255, .2); }
 }
-.au-brand { display: flex; align-items: center; gap: var(--s2); font-weight: 900; font-size: var(--fs-xl); }
-.au-brand--card { justify-content: center; margin-bottom: var(--s2); }
-@media (min-width: 1024px) { .au-brand--card { display: none; } }
-
-.au-main { display: flex; flex-direction: column; align-items: center; gap: var(--s4); padding: var(--s6) var(--s4); padding-bottom: calc(var(--s6) + env(safe-area-inset-bottom, 0px)); }
-.au-main > .au-card { margin-top: auto; }
-.au-main > .au-foot { margin-bottom: auto; }
-.au-card { width: 100%; max-width: 440px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xl); padding: var(--s5); box-shadow: var(--sh-lg); display: flex; flex-direction: column; gap: var(--s4); }
-@media (min-width: 640px) { .au-card { padding: var(--s6); } }
-.au-foot { margin: 0; color: var(--text3); font-size: var(--fs-sm); font-weight: 600; }
-
-.au-tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--surface2); padding: 4px; border-radius: var(--r-md); }
-.au-tab { text-align: center; padding: var(--s3); border-radius: 10px; font-weight: 800; color: var(--text2); text-decoration: none; }
-.au-tab[aria-current='page'] { background: var(--surface); color: var(--primary); box-shadow: var(--sh-sm); }
-
-.au-form { display: flex; flex-direction: column; gap: var(--s3); }
-.au-form .ui-tabs { align-self: center; }
-.au-pwd { position: relative; }
-.au-eye { position: absolute; right: 4px; bottom: 4px; background: transparent; }
-.au-err { padding: var(--s3); border-radius: var(--r-md); background: var(--danger-s); color: var(--danger); font-weight: 700; font-size: var(--fs-sm); }
-.au-hint { margin: 0; text-align: center; font-size: var(--fs-xs); color: var(--text3); }
-.au-fs { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s3); }
-.au-fs legend { font-size: var(--fs-xs); font-weight: 800; color: var(--text3); text-transform: uppercase; letter-spacing: .04em; margin-bottom: var(--s2); }
-
-.au-pin { display: flex; flex-direction: column; align-items: center; gap: var(--s3); }
-.au-pin .ui-field__label { align-self: flex-start; }
-.au-dots { display: flex; gap: var(--s3); min-height: 18px; }
-.au-dots span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border2); transition: background .12s, border-color .12s; }
-.au-dots span.on { background: var(--primary); border-color: var(--primary); }
-.au-dots.is-shake { animation: au-shake .4s; }
-.au-dots.is-shake span.on, .au-dots.is-shake span { border-color: var(--danger); }
-@keyframes au-shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
-@media (prefers-reduced-motion: reduce) { .au-dots.is-shake { animation: none; } }
-.au-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); width: 100%; max-width: 300px; }
-.au-key { height: 56px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--surface2); font-size: 22px; font-weight: 800; color: var(--text); }
-.au-key:active { transform: scale(.96); background: var(--primary-s); }
-.au-key--fn { font-size: var(--fs-md); color: var(--text3); }
-.au-card { min-width: 0; }
-.au-card .ui-btn { white-space: normal; text-align: center; }
-.au-brand .brand-mark {
-  width: 36px; height: 36px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center;
-  background: var(--primary); color: #fff; font-size: 16px; box-shadow: var(--sh-pri);
+.ap-side__body h2 { margin: 0; font-size: clamp(28px, 2.6vw, 38px); line-height: 1.12; letter-spacing: -0.03em; font-weight: 800; max-width: 15ch; color: #fff; }
+.ap-side__body ul { list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 14px; font-size: 16px; color: #b8c3d8; }
+.ap-side__body li { display: flex; gap: 12px; align-items: baseline; }
+.ap-side__body li i { width: 18px; color: #7ea2f2; }
+/* Chek dumi — tanishtiruv sahifasidagi chekning davomi */
+.ap-slip {
+  align-self: flex-start; width: min(300px, 100%); background: #fffefb; color: #1f2430;
+  padding: 16px 18px 20px; font: 500 12.5px/1.6 'JetBrains Mono', ui-monospace, monospace;
+  --tooth: 7px;
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth)) no-repeat,
+                conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--tooth) * 2) var(--tooth) repeat-x;
+          mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth)) no-repeat,
+                conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--tooth) * 2) var(--tooth) repeat-x;
 }
-@media (max-width: 1023px) { .au-main { padding-top: calc(var(--s8) + env(safe-area-inset-top, 0px)); } }
+.ap-slip__row { display: flex; justify-content: space-between; gap: 12px; }
+.ap-slip__row--b { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #b9bcc4; font-weight: 700; }
 
-/* Past ekranli telefonlar: PIN tugmalari va oraliqlar ixchamlashadi */
-@media (max-width: 1023px) and (max-height: 760px) {
-  .au-main { padding-top: calc(var(--s6) + env(safe-area-inset-top, 0px)); gap: var(--s3); }
-  .au-card { padding: var(--s4); gap: var(--s3); }
-  .au-key { height: 48px; font-size: 20px; }
-  .au-pad { gap: 6px; }
+.ap-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; letter-spacing: -0.02em; text-decoration: none; color: var(--text); }
+.ap-brand img { border-radius: 9px; }
+.ap-brand--light { color: #fff; }
+
+/* ── O'ng: yuqori panel ── */
+.ap-main { display: flex; flex-direction: column; min-width: 0; }
+.ap-top {
+  display: flex; align-items: center; gap: 12px;
+  padding: max(14px, env(safe-area-inset-top)) clamp(16px, 4vw, 40px) 14px;
 }
-@media (max-width: 1023px) and (max-height: 640px) {
-  .au-key { height: 42px; }
-  .au-brand--card { display: none; }
+.ap-brand--mob { margin-right: auto; }
+.ap-home { display: none; }
+@media (min-width: 1024px) {
+  .ap-brand--mob { display: none; }
+  .ap-home {
+    display: inline-flex; align-items: center; gap: 8px; margin-right: auto; padding: 8px 10px; border-radius: 8px;
+    color: var(--text2); font-weight: 600; font-size: 15px; text-decoration: none;
+  }
+  .ap-home:hover { color: var(--text); background: var(--surface2); }
 }
+.ap-tools { display: flex; align-items: center; gap: 8px; }
+.ap-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; padding: 3px; }
+.ap-seg button {
+  min-width: 40px; height: 34px; border: 0; border-radius: 7px; background: none; color: var(--text2);
+  font: 700 13px/1 inherit; cursor: pointer;
+}
+.ap-seg button[aria-pressed='true'] { background: var(--text); color: var(--surface); }
+.ap-icon {
+  width: 42px; height: 42px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: 10px; background: none; color: var(--text); cursor: pointer; font-size: 16px;
+}
+.ap-icon:hover { border-color: var(--primary); color: var(--primary); }
+
+/* ── Forma joyi ── */
+.ap-body { flex: 1; display: flex; justify-content: center; align-items: flex-start; padding: clamp(8px, 2vh, 48px) clamp(16px, 4vw, 40px) calc(32px + env(safe-area-inset-bottom)); }
+@media (min-width: 640px) { .ap-body { align-items: center; } }
+.ap-panel { width: 100%; max-width: 440px; margin-block: auto; display: flex; flex-direction: column; gap: clamp(14px, 2.4vh, 24px); }
+/* Planshet: forma kartochkada (bo'sh joy ko'p) */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .ap { background: var(--bg); }
+  .ap-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 36px; box-shadow: var(--sh-lg); max-width: 500px; }
+}
+
+.ap-head { text-align: center; }
+.ap-head h1 { margin: 0; font-size: clamp(26px, 3vw, 32px); letter-spacing: -0.025em; font-weight: 800; }
+.ap-head p { margin: 6px 0 0; color: var(--text2); font-size: 16px; }
+
+.ap-form { display: flex; flex-direction: column; gap: clamp(12px, 2vh, 16px); }
+.ap-form .ui-input { height: 52px; font-size: 16px; }   /* 16px — iPhone maydonga bosganda kattalashtirmaydi */
+
+/* Kirish usuli */
+.ap-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface2); }
+.ap-switch button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; border: 0; border-radius: 9px;
+  background: none; color: var(--text2); font: 700 15px/1 inherit; cursor: pointer;
+}
+.ap-switch button[aria-pressed='true'] { background: var(--surface); color: var(--text); box-shadow: var(--sh-sm); }
+.ap-switch button[aria-pressed='true'] i { color: var(--primary); }
+
+/* Eslab qolingan login */
+.ap-who { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
+.ap-who__av {
+  width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  background: var(--primary-s); color: var(--primary); font-weight: 800;
+}
+.ap-who__name { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.ap-link { border: 0; background: none; padding: 8px; color: var(--primary); font: 700 14px/1 inherit; cursor: pointer; border-radius: 6px; }
+.ap-link:hover { text-decoration: underline; }
+
+.ap-eye {
+  width: 44px; height: 44px; border: 0; border-radius: 8px; background: none; color: var(--text3); cursor: pointer; font-size: 16px;
+}
+.ap-eye:hover, .ap-eye[aria-pressed='true'] { color: var(--primary); }
+
+/* PIN */
+.ap-pin { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.ap-pin .ui-field__label { align-self: flex-start; }
+.ap-pin__input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.ap-pin:focus-within .ap-dots span:not(.on):first-of-type,
+.ap-pin:focus-within .ap-dots span.on + span:not(.on) { border-color: var(--primary); }
+.ap-dots { display: flex; gap: 14px; min-height: 20px; padding: 6px; cursor: text; }
+.ap-dots span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border2); transition: background .12s, border-color .12s; }
+.ap-dots span.on { background: var(--primary); border-color: var(--primary); }
+.ap-dots.is-shake { animation: ap-shake .4s; }
+.ap-dots.is-shake span { border-color: var(--danger); }
+@keyframes ap-shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+.ap-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; max-width: 320px; }
+.ap-key {
+  height: 60px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface2);
+  font: 700 24px/1 inherit; color: var(--text); cursor: pointer; touch-action: manipulation;
+}
+.ap-key:hover { border-color: var(--border2); }
+.ap-key:active { transform: scale(.96); background: var(--primary-s); }
+.ap-key--fn { font-size: 17px; color: var(--text3); background: transparent; }
+@media (min-width: 1024px) and (hover: hover) { .ap-key { height: 52px; font-size: 20px; } }
+
+.ap-note { margin: 0; color: var(--text3); font-size: 13px; text-align: center; }
+.ap-err {
+  display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px;
+  background: var(--danger-s); color: var(--danger); font-weight: 700; font-size: 14px; line-height: 1.45;
+}
+.ap-err i { margin-top: 2px; }
+
+.ap-forgot { color: var(--text2); font-size: 14px; }
+.ap-forgot summary { cursor: pointer; text-align: center; font-weight: 600; padding: 6px; border-radius: 6px; list-style: none; }
+.ap-forgot summary::-webkit-details-marker { display: none; }
+.ap-forgot summary:hover { color: var(--primary); }
+.ap-forgot p { margin: 8px 0 0; padding: 12px 14px; background: var(--surface2); border-radius: 12px; line-height: 1.5; }
+
+.ap-alt { margin: 0; text-align: center; color: var(--text2); font-size: 15px; }
+.ap-alt a { color: var(--primary); font-weight: 700; text-decoration: none; }
+.ap-alt a:hover { text-decoration: underline; }
+
+/* Ro'yxatdan o'tish qadamlari (haqiqiy ketma-ketlik) */
+.ap-steps { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; gap: 12px; color: var(--text3); font-weight: 700; font-size: 15px; }
+.ap-steps li { display: flex; align-items: center; gap: 8px; }
+.ap-steps li + li::before { content: ''; width: 32px; height: 2px; background: var(--border); margin-right: 4px; }
+.ap-steps span {
+  width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  border: 2px solid var(--border2); font-size: 13px;
+}
+.ap-steps .is-on { color: var(--text); }
+.ap-steps .is-on span { border-color: var(--primary); color: var(--primary); }
+.ap-steps .is-done span { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+.ap-st { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.ap-st--ok { color: var(--success); }
+.ap-st--bad { color: var(--danger); }
+.ap-st--wait { color: var(--text3); }
+.ap-form .ui-input--trail { padding-right: 120px; }
+.ap-pwdbox .ui-input--trail, .ap-grid2 .ui-input--trail { padding-right: 52px; }
+
+.ap-rules { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--text3); font-weight: 600; }
+.ap-rules li { display: flex; align-items: center; gap: 6px; }
+.ap-rules i { font-size: 11px; }
+.ap-rules li.ok { color: var(--success); }
+
+.ap-grid2 { display: grid; gap: 16px; }
+@media (min-width: 480px) { .ap-grid2 { grid-template-columns: 1fr 1fr; } }
+.ap-row { display: flex; gap: 10px; }
+.ap-grow { flex: 1; }
+
+@media (prefers-reduced-motion: reduce) { .ap-dots.is-shake { animation: none; } .ap-key:active { transform: none; } }
+.ap-err--pin { width: 100%; }
+
+/* Past (past balandlikdagi) telefon ekranlari: PIN paneli ixchamlashadi */
+@media (max-height: 760px) {
+  .ap-key { height: 52px; font-size: 22px; border-radius: 12px; }
+  .ap-pad { gap: 8px; max-width: 300px; }
+  .ap-pin { gap: 8px; }
+  .ap-pin .ap-note { display: none; }
+  .ap-head p { font-size: 15px; }
+}
+@media (max-height: 640px) {
+  .ap-key { height: 46px; font-size: 20px; }
+  .ap-pad { gap: 6px; }
+  .ap-form .ui-input { height: 48px; }
+}
+/* PIN yorlig'i ham markazda */
+.ap-pin .ui-field__label { align-self: center; }
+.ap-alt { text-wrap: balance; }

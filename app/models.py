@@ -42,6 +42,7 @@ class PaymentMethod(enum.Enum):
     naqd    = "naqd"
     plastik = "plastik"
     nasiya  = "nasiya"
+    aralash = "aralash"   # naqd + karta (faqat sotuvda)
 
 class EmployeeRole(enum.Enum):
     super_admin = "super_admin"
@@ -76,6 +77,10 @@ class Store(Base):
     is_active                = Column(Boolean, default=True, index=True)
     payment_status           = Column(String(20), default="trial", index=True)
     subscription_expires_at  = Column(DateTime, nullable=True)
+    # Ketma-ket chek raqami hisoblagichi (har do'konda 1, 2, 3...)
+    receipt_seq              = Column(Integer, nullable=False, default=0)
+    # Kassir beradigan eng katta chegirma, %. None — cheklanmagan (faqat tannarxdan past sotib bo'lmaydi)
+    max_cashier_discount     = Column(Float, nullable=True)
     created_at               = Column(DateTime, default=now_tashkent)
     updated_at               = Column(DateTime, default=now_tashkent, onupdate=now_tashkent)
 
@@ -107,6 +112,11 @@ class Employee(Base):
     is_active       = Column(Boolean, default=True, index=True)
     device_id       = Column(String(255), nullable=True)
     last_seen_at    = Column(DateTime, nullable=True)
+    # ✅ Xavfsizlik: parol o'zgarsa / "hamma qurilmadan chiqish" — versiya oshadi, eski tokenlar bekor
+    token_version   = Column(Integer, nullable=False, default=0)
+    # ✅ Parol/PIN ni taxmin qilishdan himoya: ketma-ket xato urinishlar va vaqtinchalik bloklash
+    failed_logins   = Column(Integer, nullable=False, default=0)
+    locked_until    = Column(DateTime, nullable=True)
     created_at      = Column(DateTime, default=now_tashkent)
 
     store                  = relationship("Store",           back_populates="employees")
@@ -196,13 +206,21 @@ class Sale(Base):
     total_cost      = Column(Float, nullable=False, default=0.0)
     total_profit    = Column(Float, nullable=False, default=0.0)
     payment_method  = Column(Enum(PaymentMethod), nullable=False)
-    paid_amount     = Column(Float, nullable=False, default=0.0)
+    paid_amount     = Column(Float, nullable=False, default=0.0)   # mijoz bergan jami (naqd + karta)
+    # Yaxlitlash, so'm (85 500 → 85 000: −500). Qatorlar summasiga allaqachon taqsimlangan — faqat chekda ko'rsatish uchun
+    rounding_amount = Column(Float, nullable=False, default=0.0, server_default="0")
+    card_amount     = Column(Float, nullable=False, default=0.0)   # shundan karta orqali (plastik/aralash)
     change_amount   = Column(Float, default=0.0)
-    receipt_number  = Column(String(50), unique=True, index=True)
+    receipt_number  = Column(String(50), unique=True, index=True)   # "{do'kon}-{raqam}" (eski: "CH-XXXXXXXX")
+    receipt_seq     = Column(Integer, nullable=True)                 # do'kon ichidagi ketma-ket raqam: 1, 2, 3...
     client_uid      = Column(String(64), nullable=True, index=True)  # oflayn sotuv takrorlanmasligi uchun
+    shift_id        = Column(Integer, ForeignKey("cash_shifts.id", ondelete="SET NULL"), nullable=True, index=True)
     notes           = Column(Text, nullable=True)
+    # ✅ Chek summalari (total_amount/cost/profit) sotuvdan keyin O'ZGARMAYDI.
+    # Qaytarish va bekor qilish — alohida SaleReturn hujjatlari (o'z sanasi bilan).
     is_cancelled    = Column(Boolean, default=False, index=True)
     cancelled_by    = Column(Integer, ForeignKey("employees.id"), nullable=True)
+    cancelled_at    = Column(DateTime, nullable=True)
     created_at      = Column(DateTime, default=now_tashkent, index=True)
 
     store    = relationship("Store",    back_populates="sales")
@@ -215,6 +233,9 @@ class Sale(Base):
     __table_args__ = (
         Index("idx_sale_store_date",    "store_id", "created_at"),
         Index("idx_sale_store_payment", "store_id", "payment_method"),
+        Index("ux_sale_store_seq",      "store_id", "receipt_seq", unique=True),
+        # Oflayn sotuv ikki marta yozilmasin (bir do'konda bitta client_uid)
+        Index("ux_sales_store_client_uid", "store_id", "client_uid", unique=True),
     )
 
 
@@ -277,6 +298,12 @@ class SaleReturn(Base):
     reason         = Column(Text, nullable=True)
     employee_id    = Column(Integer, ForeignKey("employees.id", ondelete="SET NULL"), nullable=True)
     employee_name  = Column(String(100), nullable=True)    # denormalized
+    cost_amount    = Column(Float, nullable=False, default=0.0)   # qaytgan tovar tannarxi (foydadan ayiriladi)
+    refund_method  = Column(String(20), nullable=False, default="naqd")  # pul qaysi usulda qaytarildi
+    cash_amount    = Column(Float, nullable=False, default=0.0)   # mijozga qo'lda qaytarilgan pul
+    debt_amount    = Column(Float, nullable=False, default=0.0)   # mijoz qarzidan ayirilgan qismi
+    is_cancel      = Column(Boolean, nullable=False, default=False)  # chek bekor qilinganda yozilgan
+    shift_id       = Column(Integer, ForeignKey("cash_shifts.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at     = Column(DateTime, default=now_tashkent, index=True)
 
     sale     = relationship("Sale",     back_populates="returns")
@@ -299,6 +326,8 @@ class Customer(Base):
     id                 = Column(Integer, primary_key=True, index=True)
     store_id           = Column(Integer, ForeignKey("stores.id", ondelete="CASCADE"), nullable=False, index=True)
     full_name          = Column(String(255), nullable=False, index=True)
+    # Nasiya daftaridagi bet raqami: "meni 42-betga yozing" — kassada 42 yozilsa, mijoz chiqadi
+    page_number        = Column(Integer, nullable=True)
     phone              = Column(String(50), nullable=True, index=True)
     address            = Column(String(500), nullable=True)
     current_debt       = Column(Float, default=0.0, nullable=False)
@@ -316,6 +345,7 @@ class Customer(Base):
     __table_args__ = (
         Index("idx_customer_store_phone", "store_id", "phone"),
         Index("idx_customer_debt",        "store_id", "current_debt"),
+        Index("ux_customer_store_page",   "store_id", "page_number", unique=True),
     )
 
 
@@ -334,6 +364,7 @@ class DebtPayment(Base):
     payment_date   = Column(DateTime, default=now_tashkent, index=True)
     received_by    = Column(Integer, ForeignKey("employees.id"), nullable=True)
     comment        = Column(String(255), nullable=True)
+    shift_id       = Column(Integer, ForeignKey("cash_shifts.id", ondelete="SET NULL"), nullable=True, index=True)
 
     customer = relationship("Customer", back_populates="payments")
 
@@ -393,6 +424,7 @@ class SupplyBatch(Base):
     notes              = Column(Text, nullable=True)
     created_at         = Column(DateTime, default=now_tashkent, index=True)
     created_by         = Column(Integer, ForeignKey("employees.id"), nullable=True)
+    doc_id             = Column(Integer, ForeignKey("supply_docs.id", ondelete="SET NULL"), nullable=True, index=True)
 
     product  = relationship("Product",  back_populates="batches")
     supplier = relationship("Supplier", back_populates="batches")
@@ -421,6 +453,8 @@ class SupplierPayment(Base):
     payment_date   = Column(DateTime, default=now_tashkent, index=True)
     paid_by        = Column(Integer, ForeignKey("employees.id"), nullable=True)
     comment        = Column(String(255), nullable=True)
+    # Kassadan naqd berilgan bo'lsa — smena (kutilgan naqddan ayiriladi)
+    shift_id       = Column(Integer, ForeignKey("cash_shifts.id", ondelete="SET NULL"), nullable=True, index=True)
 
     supplier = relationship("Supplier", back_populates="supplier_payments")
 
@@ -442,6 +476,9 @@ class Expense(Base):
     amount     = Column(Float, nullable=False)
     category   = Column(String(100), nullable=False, index=True)
     notes      = Column(Text, nullable=True)
+    payment_method = Column(String(10), nullable=False, default="naqd")      # naqd | plastik
+    # Kassadan (smenadagi naqddan) to'langan bo'lsa — o'sha smena; Z-hisobotda kutilgan naqddan ayiriladi
+    shift_id   = Column(Integer, ForeignKey("cash_shifts.id", ondelete="SET NULL"), nullable=True, index=True)
     created_by = Column(Integer, ForeignKey("employees.id"), nullable=True)
     created_at = Column(DateTime, default=now_tashkent, index=True)
 
@@ -466,6 +503,7 @@ class StockAdjustment(Base):
     new_quantity = Column(Float, nullable=False)
     difference   = Column(Float, nullable=False)
     reason       = Column(Enum(AdjustmentReason), nullable=True)
+    cost_price   = Column(Float, nullable=False, default=0.0)   # o'sha paytdagi tannarx (zarar hisobi uchun)
     notes        = Column(Text, nullable=True)
     created_at   = Column(DateTime, default=now_tashkent, index=True)
     created_by   = Column(Integer, ForeignKey("employees.id"))
@@ -558,3 +596,192 @@ class SystemSettings(Base):
     card_owner    = Column(String(100), default="NOVAPOS ADMIN")
     support_phone = Column(String(20), default="+998597551023")
     updated_at    = Column(DateTime, default=now_tashkent, onupdate=now_tashkent)
+
+# ============================================
+# KASSA SMENASI
+# ============================================
+
+class CashShift(Base):
+    """Kassa smenasi — har bir xodimning o'z kassasi (pul qutisi).
+    Ochilganda boshlang'ich naqd, yopilganda sanalgan naqd va kutilgan naqd bilan farq yoziladi."""
+    __tablename__ = "cash_shifts"
+
+    id            = Column(Integer, primary_key=True, index=True)
+    store_id      = Column(Integer, ForeignKey("stores.id", ondelete="CASCADE"), nullable=False, index=True)
+    employee_id   = Column(Integer, ForeignKey("employees.id", ondelete="SET NULL"), nullable=True, index=True)
+    employee_name = Column(String(100), nullable=True)
+    opened_at     = Column(DateTime, default=now_tashkent, nullable=False, index=True)
+    opening_cash  = Column(Float, nullable=False, default=0.0)
+    is_auto       = Column(Boolean, nullable=False, default=False)   # sotuvda avtomatik ochilgan
+    closed_at     = Column(DateTime, nullable=True, index=True)
+    closed_by     = Column(Integer, ForeignKey("employees.id"), nullable=True)
+    expected_cash = Column(Float, nullable=True)
+    counted_cash  = Column(Float, nullable=True)
+    difference    = Column(Float, nullable=True)     # sanalgan − kutilgan (minus = kamomad)
+    report_json   = Column(Text, nullable=True)      # yopilgandagi Z-hisobot (o'zgarmas nusxa)
+    notes         = Column(Text, nullable=True)
+
+    movements = relationship("CashMovement", back_populates="shift", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index("idx_shift_store_open", "store_id", "closed_at"),
+        Index("idx_shift_emp_open",   "employee_id", "closed_at"),
+    )
+
+
+class CashMovement(Base):
+    """Kassaga pul kiritish (masalan, mayda pul) yoki kassadan olish (inkassatsiya, xarajat)."""
+    __tablename__ = "cash_movements"
+
+    id            = Column(Integer, primary_key=True, index=True)
+    store_id      = Column(Integer, ForeignKey("stores.id", ondelete="CASCADE"), nullable=False, index=True)
+    shift_id      = Column(Integer, ForeignKey("cash_shifts.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind          = Column(String(10), nullable=False)          # "in" | "out"
+    amount        = Column(Float, nullable=False)
+    reason        = Column(String(255), nullable=True)
+    employee_id   = Column(Integer, ForeignKey("employees.id", ondelete="SET NULL"), nullable=True)
+    employee_name = Column(String(100), nullable=True)
+    created_at    = Column(DateTime, default=now_tashkent, index=True)
+
+    shift = relationship("CashShift", back_populates="movements")
+
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="chk_cash_movement_pos"),
+        CheckConstraint("kind IN ('in', 'out')", name="chk_cash_movement_kind"),
+    )
+
+
+class DataMigration(Base):
+    """Bir martalik ma'lumot ko'chirishlar (qayta bajarilmasligi uchun)."""
+    __tablename__ = "data_migrations"
+
+    name       = Column(String(100), primary_key=True)
+    applied_at = Column(DateTime, default=now_tashkent)
+
+
+# ============================================
+# KIRIM HUJJATI (nakladnoy) va TA'MINOTCHIGA QAYTARISH
+# ============================================
+
+class SupplyDoc(Base):
+    """Bitta nakladnoy — ko'p tovar. kind: 'in' (kirim) | 'return' (ta'minotchiga qaytarish)."""
+    __tablename__ = "supply_docs"
+
+    id              = Column(Integer, primary_key=True, index=True)
+    store_id        = Column(Integer, ForeignKey("stores.id", ondelete="CASCADE"), nullable=False, index=True)
+    supplier_id     = Column(Integer, ForeignKey("suppliers.id", ondelete="SET NULL"), nullable=True, index=True)
+    supplier_name   = Column(String(255), nullable=True)
+    kind            = Column(String(10), nullable=False, default="in")
+    doc_number      = Column(String(50), nullable=True)
+    total_amount    = Column(Float, nullable=False, default=0.0)
+    # Kirim: shu zahoti to'langan; qaytarish: ta'minotchi naqd qaytargan
+    paid_amount     = Column(Float, nullable=False, default=0.0)
+    # Kirim: qarzga yozilgan; qaytarish: qarzdan ayirilgan
+    debt_amount     = Column(Float, nullable=False, default=0.0)
+    payment_method  = Column(String(10), nullable=False, default="naqd")
+    notes           = Column(Text, nullable=True)
+    created_by      = Column(Integer, ForeignKey("employees.id", ondelete="SET NULL"), nullable=True)
+    created_by_name = Column(String(100), nullable=True)
+    created_at      = Column(DateTime, default=now_tashkent, index=True)
+
+    items = relationship("SupplyDocItem", back_populates="doc", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        CheckConstraint("kind IN ('in', 'return')", name="chk_supply_doc_kind"),
+        Index("idx_supply_doc_store_date", "store_id", "created_at"),
+    )
+
+
+class SupplyDocItem(Base):
+    __tablename__ = "supply_doc_items"
+
+    id           = Column(Integer, primary_key=True, index=True)
+    doc_id       = Column(Integer, ForeignKey("supply_docs.id", ondelete="CASCADE"), nullable=False, index=True)
+    product_id   = Column(Integer, ForeignKey("products.id", ondelete="SET NULL"), nullable=True)
+    product_name = Column(String(255), nullable=False)
+    unit_type    = Column(String(10), nullable=False, default="dona")
+    quantity     = Column(Float, nullable=False)
+    price        = Column(Float, nullable=False)          # kelish narxi (qaytarishda — qaytarish narxi)
+    total        = Column(Float, nullable=False)
+    price_out    = Column(Float, nullable=True)           # yangi sotuv narxi (berilgan bo'lsa)
+
+    doc = relationship("SupplyDoc", back_populates="items")
+
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="chk_supply_doc_item_qty"),
+        CheckConstraint("price >= 0",   name="chk_supply_doc_item_price"),
+    )
+
+
+# ============================================
+# INVENTARIZATSIYA HUJJATI
+# ============================================
+
+class InventoryDoc(Base):
+    """Sanash: draft (sanalmoqda) → applied (qoldiqlar tuzatildi) | cancelled."""
+    __tablename__ = "inventory_docs"
+
+    id              = Column(Integer, primary_key=True, index=True)
+    store_id        = Column(Integer, ForeignKey("stores.id", ondelete="CASCADE"), nullable=False, index=True)
+    status          = Column(String(10), nullable=False, default="draft", index=True)
+    notes           = Column(Text, nullable=True)
+    created_by      = Column(Integer, ForeignKey("employees.id", ondelete="SET NULL"), nullable=True)
+    created_by_name = Column(String(100), nullable=True)
+    created_at      = Column(DateTime, default=now_tashkent, index=True)
+    applied_at      = Column(DateTime, nullable=True)
+    applied_by_name = Column(String(100), nullable=True)
+    shortage_value  = Column(Float, nullable=False, default=0.0)   # kamomad (tannarxda)
+    surplus_value   = Column(Float, nullable=False, default=0.0)   # ortiqcha (tannarxda)
+
+    items = relationship("InventoryItem", back_populates="doc", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        CheckConstraint("status IN ('draft', 'applied', 'cancelled')", name="chk_inventory_status"),
+    )
+
+
+class InventoryItem(Base):
+    __tablename__ = "inventory_items"
+
+    id           = Column(Integer, primary_key=True, index=True)
+    doc_id       = Column(Integer, ForeignKey("inventory_docs.id", ondelete="CASCADE"), nullable=False, index=True)
+    product_id   = Column(Integer, ForeignKey("products.id", ondelete="CASCADE"), nullable=False)
+    product_name = Column(String(255), nullable=False)
+    unit_type    = Column(String(10), nullable=False, default="dona")
+    expected_qty = Column(Float, nullable=False)     # sanalgan paytdagi tizimdagi qoldiq
+    counted_qty  = Column(Float, nullable=False)
+    cost_price   = Column(Float, nullable=False, default=0.0)
+    counted_at   = Column(DateTime, default=now_tashkent)
+
+    doc = relationship("InventoryDoc", back_populates="items")
+
+    __table_args__ = (
+        Index("ux_inventory_item", "doc_id", "product_id", unique=True),
+        CheckConstraint("counted_qty >= 0", name="chk_inventory_counted"),
+    )
+
+
+# ============================================
+# JURNAL — kim, qachon, nima qildi
+# ============================================
+
+class AuditLog(Base):
+    """Muhim amallar: narx/qoldiq o'zgarishi, chek bekor qilish/qaytarish, xodimlar, smena farqi,
+    chiqimlar, sozlamalar. O'chirilmaydi va tahrirlanmaydi."""
+    __tablename__ = "audit_logs"
+
+    id            = Column(Integer, primary_key=True, index=True)
+    store_id      = Column(Integer, ForeignKey("stores.id", ondelete="CASCADE"), nullable=True, index=True)
+    employee_id   = Column(Integer, ForeignKey("employees.id", ondelete="SET NULL"), nullable=True, index=True)
+    employee_name = Column(String(100), nullable=True)
+    action        = Column(String(40), nullable=False, index=True)    # masalan: product.price, sale.cancel
+    entity        = Column(String(20), nullable=True)                 # product | sale | employee | shift | ...
+    entity_id     = Column(Integer, nullable=True)
+    summary       = Column(String(500), nullable=False)               # odam o'qiydigan qisqa matn
+    details       = Column(Text, nullable=True)                       # JSON: {"oldin": ..., "keyin": ...}
+    ip            = Column(String(64), nullable=True)
+    created_at    = Column(DateTime, default=now_tashkent, index=True)
+
+    __table_args__ = (
+        Index("idx_audit_store_date", "store_id", "created_at"),
+    )

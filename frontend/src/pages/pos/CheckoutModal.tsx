@@ -1,13 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { money } from '@/lib/format';
-import { Button, Field, Modal, Tabs, useToast } from '@/components/ui';
+import { Button, Field, Modal, useToast } from '@/components/ui';
 import { applyKey, Numpad } from './Numpad';
+import { hasKeyboard } from '@/lib/device';
 
-export type PayMethod = 'naqd' | 'plastik' | 'nasiya';
-interface Cust { id: number; full_name: string; phone: string | null; current_debt: number; is_active?: boolean }
+export type PayMethod = 'naqd' | 'plastik' | 'nasiya' | 'aralash';
+import { matchCustomer, type Customer } from '@/pages/customers/types';
+type Cust = Pick<Customer, 'id' | 'full_name' | 'phone' | 'current_debt' | 'page_number'> & { is_active?: boolean };
 
-export interface CheckoutResult { method: PayMethod; paid: number; customer: { id: number; name: string } | null }
+export interface CheckoutResult {
+  method: PayMethod;
+  /** Mijoz bergan naqd (plastikda — jami) */
+  paid: number;
+  /** Aralash: karta qismi */
+  card?: number;
+  /** Yaxlitlash, so'm: −500 (85 500 → 85 000) yoki +500 (→ 86 000) */
+  rounding: number;
+  customer: { id: number; name: string } | null;
+}
 
 interface Props {
   open: boolean;
@@ -17,20 +28,31 @@ interface Props {
   onSubmit: (r: CheckoutResult) => void;
 }
 
-/** Yaxlit tez summalar: 38 500 → 40 000, 50 000, 100 000 */
-function quickAmounts(total: number): number[] {
-  const out = new Set<number>();
-  for (const step of [1000, 5000, 10000, 50000, 100000]) {
-    const v = Math.ceil(total / step) * step;
-    if (v > total) out.add(v);
-  }
-  return [...out].sort((a, b) => a - b).slice(0, 3);
+const METHODS: { value: PayMethod; label: string; icon: string }[] = [
+  { value: 'naqd', label: 'Naqd', icon: 'fa-money-bill-wave' },
+  { value: 'plastik', label: 'Karta', icon: 'fa-credit-card' },
+  { value: 'aralash', label: 'Naqd+karta', icon: 'fa-money-bill-transfer' },
+  { value: 'nasiya', label: 'Nasiya', icon: 'fa-book' },
+];
+
+/** 85 500 → [85 000, 86 000]: mayda pul yo'q — kassir pastga yoki yuqoriga yaxlitlaydi */
+function roundOptions(total: number): { value: number; delta: number }[] {
+  const rest = Math.round(total) % 1000;
+  if (!rest) return [];
+  const down = Math.round(total) - rest;
+  return [{ value: down, delta: -rest }, { value: down + 1000, delta: 1000 - rest }].filter((o) => o.value > 0);
 }
 
-export function CheckoutModal({ open, total, busy, onClose, onSubmit }: Props) {
+export function CheckoutModal({ open, total: cartTotal, busy, onClose, onSubmit }: Props) {
   const toast = useToast();
   const [method, setMethod] = useState<PayMethod>('naqd');
+  // Yaxlitlash — to'lanadigan summa shundan keyin (hamma hisob "total" bo'yicha)
+  const [rounding, setRounding] = useState(0);
+  const total = Math.round(cartTotal) + rounding;
   const [paid, setPaid] = useState('');
+  const [card, setCard] = useState('');
+  const [padTarget, setPadTarget] = useState<'paid' | 'card'>('paid');
+  const cardRef = useRef<HTMLInputElement>(null);
   const [customers, setCustomers] = useState<Cust[] | null>(null);
   const [q, setQ] = useState('');
   const [customer, setCustomer] = useState<{ id: number; name: string } | null>(null);
@@ -42,9 +64,11 @@ export function CheckoutModal({ open, total, busy, onClose, onSubmit }: Props) {
 
   useEffect(() => {
     if (!open) return;
-    setMethod('naqd'); setPaid(String(Math.round(total))); setCustomer(null); setQ(''); setAdding(false); setError(null);
-    setTimeout(() => paidRef.current?.select(), 50);
-  }, [open, total]);
+    setMethod('naqd'); setRounding(0); setPaid(String(Math.round(cartTotal))); setCard(''); setPadTarget('paid'); setCustomer(null); setQ(''); setAdding(false); setError(null);
+    // Kompyuter: summa belgilanadi (darhol boshqa summa yozish mumkin). Telefon: klaviatura chiqmaydi —
+    // summa allaqachon yozilgan, "Sotuvni yakunlash" ni bosish kifoya
+    if (hasKeyboard()) setTimeout(() => paidRef.current?.select(), 50);
+  }, [open, cartTotal]);
 
   // Nasiya tanlanganda mijozlar ro'yxati (oflayn bo'lsa — keshdan)
   useEffect(() => {
@@ -52,27 +76,55 @@ export function CheckoutModal({ open, total, busy, onClose, onSubmit }: Props) {
     api<Cust[]>('/api/customers/').then((l) => setCustomers(l.filter((c) => c.is_active !== false))).catch(() => setCustomers([]));
   }, [open, method, customers]);
 
+  // Bet raqami ("42"), ism yoki telefon. Aynan shu bet — birinchi
   const found = useMemo(() => {
-    const t = q.trim().toLowerCase();
+    const t = q.trim();
     if (!t || !customers) return [];
-    return customers.filter((c) => c.full_name.toLowerCase().includes(t) || (c.phone ?? '').includes(t)).slice(0, 6);
+    const list = customers.filter((c) => matchCustomer(c as Customer, t));
+    if (/^\d+$/.test(t)) list.sort((a, b) => (a.page_number === Number(t) ? -1 : 0) - (b.page_number === Number(t) ? -1 : 0));
+    return list.slice(0, 6);
   }, [q, customers]);
 
   const paidNum = Math.round(parseFloat(paid) || 0);
-  const change = method === 'naqd' ? paidNum - Math.round(total) : 0;
+  const cardNum = Math.round(parseFloat(card) || 0);
+  const cashDue = method === 'aralash' ? Math.round(total) - cardNum : Math.round(total);
+
+  // Yaxlitlash tanlansa — "mijoz bergan pul" ham yangi summaga (naqdda)
+  const chooseRounding = (delta: number) => {
+    const next = rounding === delta ? 0 : delta;
+    setRounding(next); setError(null);
+    if (method === 'naqd') setPaid(String(Math.round(cartTotal) + next));
+  };
 
   const chooseMethod = (m: PayMethod) => {
     setMethod(m); setError(null);
-    setPaid(m === 'nasiya' ? '0' : String(Math.round(total)));
+    if (m === 'plastik') setRounding(0);            // karta aniq summani yechadi
+    if (m === 'aralash') {
+      // Odatda: karta summasi kiritiladi, qolgani naqd
+      setCard(''); setPaid(''); setPadTarget('card');
+      if (hasKeyboard()) setTimeout(() => cardRef.current?.focus(), 30);
+    } else {
+      setPaid(m === 'nasiya' ? '' : String(Math.round(m === 'plastik' ? cartTotal : total))); setPadTarget('paid');
+    }
+  };
+  const onCard = (v: string) => {
+    setCard(v);
+    const c = Math.round(parseFloat(v) || 0);
+    setPaid(c > 0 && c < total ? String(Math.round(total) - c) : '');      // naqd — qolgan summa
   };
 
   const submit = () => {
     if (busy) return;
     if (method === 'nasiya' && !customer) { setError('Qarzga yozish uchun mijozni tanlang'); return; }
     if (method === 'naqd' && paidNum < Math.round(total)) { setError(`Yetmaydi: yana ${money(Math.round(total) - paidNum)} kerak`); return; }
-    if (method === 'nasiya' && paidNum > total) { setError("Oldindan to'lov jamidan ko'p bo'lmasin"); return; }
+    if (method === 'nasiya' && paidNum > total) { setError("To'lagan pul jamidan ko'p bo'lmasin"); return; }
+    if (method === 'aralash') {
+      if (cardNum <= 0) { setError('Karta orqali summani kiriting'); return; }
+      if (cardNum >= Math.round(total)) { setError("Karta summasi jamidan kam bo'lsin — hammasi kartadan bo'lsa, «Plastik» tanlang"); return; }
+      if (paidNum < cashDue) { setError(`Naqd yetmaydi: yana ${money(cashDue - paidNum)} kerak`); return; }
+    }
     setError(null);
-    onSubmit({ method, paid: method === 'plastik' ? Math.round(total) : paidNum, customer });
+    onSubmit({ method, paid: method === 'plastik' ? Math.round(total) : paidNum, card: method === 'aralash' ? cardNum : undefined, rounding, customer });
   };
 
   const addCustomer = async () => {
@@ -87,10 +139,10 @@ export function CheckoutModal({ open, total, busy, onClose, onSubmit }: Props) {
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="To'lov" wide persistent={busy}
+    <Modal open={open} onClose={onClose} title="To'lov" wide persistent={busy} className="co-sheet"
       footer={<>
         <Button variant="ghost" onClick={onClose} disabled={busy}>Orqaga</Button>
-        <Button variant="success" size="lg" icon="fa-check" loading={busy} onClick={submit}>
+        <Button variant="primary" size="lg" icon="fa-check" loading={busy} onClick={submit}>
           {method === 'nasiya' ? 'Qarzga yozish' : 'Sotuvni yakunlash'}
         </Button>
       </>}>
@@ -98,9 +150,25 @@ export function CheckoutModal({ open, total, busy, onClose, onSubmit }: Props) {
         <span>Jami</span>
         <b>{money(total)}</b>
       </div>
+      {method !== 'plastik' && roundOptions(cartTotal).length > 0 && (
+        <div className="co-round" role="group" aria-label="Yaxlitlash">
+          <span>Yaxlitlash</span>
+          {roundOptions(cartTotal).map((o) => (
+            <button key={o.delta} type="button" aria-pressed={rounding === o.delta} onClick={() => chooseRounding(o.delta)}>
+              {money(o.value, false)} <small>{o.delta > 0 ? '+' : '−'}{money(Math.abs(o.delta), false)}</small>
+            </button>
+          ))}
+        </div>
+      )}
 
-      <Tabs label="To'lov turi" value={method} onChange={chooseMethod}
-            items={[{ value: 'naqd', label: 'Naqd' }, { value: 'plastik', label: 'Plastik karta' }, { value: 'nasiya', label: 'Nasiya' }]} />
+      <div className="co-methods" role="group" aria-label="To'lov turi">
+        {METHODS.map((m) => (
+          <button key={m.value} type="button" aria-pressed={method === m.value} onClick={() => chooseMethod(m.value)}>
+            <i className={`fa-solid ${m.icon}`} aria-hidden="true" />
+            <span>{m.label}</span>
+          </button>
+        ))}
+      </div>
 
       {method === 'nasiya' && (
         <section className="co-cust" aria-label="Mijoz">
@@ -124,8 +192,8 @@ export function CheckoutModal({ open, total, busy, onClose, onSubmit }: Props) {
           ) : (
             <>
               <div className="co-cust__row">
-                <Field icon="fa-magnifying-glass" placeholder="Mijoz ismi yoki telefoni" aria-label="Mijoz qidirish"
-                       value={q} onChange={(e) => setQ(e.target.value)} autoFocus
+                <Field icon="fa-magnifying-glass" placeholder="Daftar beti, ism yoki telefon" aria-label="Mijoz qidirish"
+                       value={q} onChange={(e) => setQ(e.target.value)} autoFocus={hasKeyboard()}
                        onKeyDown={(e) => { if (e.key === 'Enter' && found[0]) { e.preventDefault(); e.stopPropagation(); setCustomer({ id: found[0].id, name: found[0].full_name }); } }} />
                 <Button variant="outline" icon="fa-user-plus" onClick={() => { setAdding(true); setNewName(q); }}>Yangi</Button>
               </div>
@@ -134,6 +202,7 @@ export function CheckoutModal({ open, total, busy, onClose, onSubmit }: Props) {
                   {found.map((c) => (
                     <li key={c.id}>
                       <button type="button" onClick={() => setCustomer({ id: c.id, name: c.full_name })}>
+                        <span className="cust-pagebadge" aria-label={`${c.page_number ?? '—'}-bet`}>{c.page_number ?? '—'}</span>
                         <b>{c.full_name}</b>
                         <small>{c.phone || '—'}</small>
                         {c.current_debt > 0 && <span className="ui-badge ui-badge--red">qarz {money(c.current_debt, false)}</span>}
@@ -151,24 +220,21 @@ export function CheckoutModal({ open, total, busy, onClose, onSubmit }: Props) {
       {method !== 'plastik' && (
         <div className="co-pay">
           <div className="co-pay__input">
-            <Field ref={paidRef} label={method === 'nasiya' ? "Oldindan to'lagan (ixtiyoriy)" : 'Mijoz bergan pul'} money inputMode="numeric"
-                   value={paid} onChange={(e) => setPaid(e.target.value.replace(/\D/g, ''))}
+            {method === 'aralash' && (
+              <Field ref={cardRef} label="Karta orqali" money inputMode="numeric" icon="fa-credit-card"
+                     value={card} onChange={(e) => onCard(e.target.value.replace(/\D/g, ''))} onFocus={() => setPadTarget('card')}
+                     hint={cardNum > 0 && cardNum < total ? `Naqd qismi: ${money(cashDue)}` : undefined}
+                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); paidRef.current?.focus(); paidRef.current?.select(); } }} />
+            )}
+            <Field ref={paidRef} label={method === 'nasiya' ? "Hozir to'ladi (ixtiyoriy)" : method === 'aralash' ? 'Naqd berdi' : 'Mijoz bergan pul'} money inputMode="numeric"
+                   icon={method === 'aralash' ? 'fa-money-bill-wave' : undefined}
+                   value={paid} placeholder="0" onChange={(e) => setPaid(e.target.value.replace(/\D/g, ''))}
+                   onFocus={(e) => { setPadTarget('paid'); e.target.select(); }}
                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }} />
-            {method === 'naqd' && (
-              <div className="co-quick">
-                <button type="button" onClick={() => setPaid(String(Math.round(total)))}>Aniq</button>
-                {quickAmounts(total).map((a) => <button key={a} type="button" onClick={() => setPaid(String(a))}>{money(a, false)}</button>)}
-              </div>
-            )}
-            {method === 'naqd' && (
-              <div className={`co-change${change < 0 ? ' is-short' : ''}`} aria-live="polite">
-                <span>{change < 0 ? 'Yetmaydi' : 'Qaytim'}</span>
-                <b>{money(Math.abs(change))}</b>
-              </div>
-            )}
           </div>
           <div className="co-pay__pad">
-            <Numpad decimal={false} onKey={(k) => setPaid((b) => applyKey(b, k, 0))} />
+            <Numpad decimal={false} onKey={(k) => (method === 'aralash' && padTarget === 'card'
+              ? onCard(applyKey(card, k, 0)) : setPaid((b) => applyKey(b, k, 0)))} />
           </div>
         </div>
       )}

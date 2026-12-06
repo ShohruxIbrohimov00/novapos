@@ -3,7 +3,7 @@ from conftest import _uid, login
 
 
 def _create(owner, role="sotuvchi", **kw):
-    data = {"full_name": "Xodim", "username": f"e{_uid()}", "password": "pass1234", "pin_code": "1234",
+    data = {"full_name": "Xodim", "username": f"e{_uid()}", "password": "pass1234", "pin_code": "2580",
             "role": role, **kw}
     return owner.post("/api/employees/", data)
 
@@ -101,8 +101,8 @@ def test_reset_password(client, owner):
 def test_reset_pin(client, owner):
     r = _create(owner)
     eid, uname = r.json()["id"], r.json()["username"]
-    assert owner.post(f"/api/employees/{eid}/reset-pin", {"new_pin": "4321"}).status_code == 200
-    assert client.post("/api/auth/login-pin", json={"username": uname, "pin_code": "4321"}).status_code == 200
+    assert owner.post(f"/api/employees/{eid}/reset-pin", {"new_pin": "7391"}).status_code == 200
+    assert client.post("/api/auth/login-pin", json={"username": uname, "pin_code": "7391"}).status_code == 200
 
 
 def test_reset_pin_non_digits(owner):

@@ -27,6 +27,7 @@ except ImportError:
 
 from app import models, crud, schemas
 from app.database import get_db
+from app.timezone_utils import now_tashkent
 from app.dependencies import get_current_employee
 from app.websocket_manager import ws_manager
 
@@ -257,6 +258,38 @@ async def _call_gemini(image_b64: str, mime_type: str, categories: list = None) 
 
 
 # ═══════════════════════════════════════════════════════════════
+# OYLIK LIMIT — rasmdan AI orqali kiritish (Gemini pullik). Excel — cheksiz.
+# ═══════════════════════════════════════════════════════════════
+
+AI_PHOTO_MONTHLY_LIMIT = int(os.getenv("AI_PHOTO_MONTHLY_LIMIT", "10"))
+EXCEL_MARK = "excel"
+
+
+def _month_bounds():
+    now = now_tashkent()
+    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    nxt = (start.replace(year=start.year + 1, month=1) if start.month == 12 else start.replace(month=start.month + 1))
+    return start, nxt
+
+
+def _photo_quota(db: Session, store_id: int) -> dict:
+    start, nxt = _month_bounds()
+    used = db.query(models.AIProductScan).filter(
+        models.AIProductScan.store_id == store_id,
+        models.AIProductScan.created_at >= start, models.AIProductScan.created_at < nxt,
+        (models.AIProductScan.image_url.is_(None)) | (models.AIProductScan.image_url != EXCEL_MARK),
+    ).count()
+    return {"limit": AI_PHOTO_MONTHLY_LIMIT, "used": used, "left": max(0, AI_PHOTO_MONTHLY_LIMIT - used),
+            "resets_on": nxt.date().isoformat()}
+
+
+@router.get("/quota")
+def photo_quota(db: Session = Depends(get_db), employee: models.Employee = Depends(get_current_employee)):
+    """Shu oy rasmdan AI orqali kiritish: limit, ishlatilgan, qolgan, yangilanish sanasi"""
+    return _photo_quota(db, employee.store_id)
+
+
+# ═══════════════════════════════════════════════════════════════
 # RASM YUKLASH → GEMINI
 # ═══════════════════════════════════════════════════════════════
 
@@ -269,6 +302,11 @@ async def scan_image(
     """Rasm yuklash → Gemini Vision tahlili → mahsulotlar ro'yxati"""
     if file.content_type not in ALLOWED_MIME:
         raise HTTPException(400, "Faqat JPG, PNG, WebP rasmlari qabul qilinadi")
+
+    q = _photo_quota(db, employee.store_id)
+    if q["left"] <= 0:
+        raise HTTPException(429, f"Bu oy rasmdan AI orqali kiritish limiti tugadi ({q['limit']} ta). "
+                                 f"{q['resets_on'][8:10]}.{q['resets_on'][5:7]} dan yangilanadi. Excel orqali cheksiz qo'shish mumkin.")
 
     content = await file.read()
     if len(content) > MAX_IMAGE_BYTES:
@@ -292,7 +330,7 @@ async def scan_image(
             employee_id    = employee.id,
             products_found = len(raw_products),
             status         = "pending",
-            created_at     = datetime.now(timezone.utc),
+            created_at     = now_tashkent(),
         )
         db.add(scan_record)
         db.commit()
@@ -466,9 +504,10 @@ async def scan_excel(
         scan_record = models.AIProductScan(
             store_id       = employee.store_id,
             employee_id    = employee.id,
+            image_url      = EXCEL_MARK,          # rasm limitiga kirmaydi
             products_found = len(products),
             status         = "pending",
-            created_at     = datetime.now(timezone.utc),
+            created_at     = now_tashkent(),
         )
         db.add(scan_record)
         db.commit()
@@ -580,7 +619,7 @@ async def confirm_scan(
                         existing.price_in = item.price_in
                         changed = True
                     if changed:
-                        existing.updated_at = datetime.now(timezone.utc)
+                        existing.updated_at = now_tashkent()
                         db.commit()
 
                     db.refresh(existing)

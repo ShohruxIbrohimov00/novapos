@@ -1,0 +1,92 @@
+/* Ombor hujjatlari: kirim, qaytarish, inventarizatsiya */
+
+/* ── Kirim hujjati ── */
+.doc-layout { display: grid; gap: var(--s4); align-items: start; }
+@media (min-width: 1200px) {
+  .doc-layout { grid-template-columns: minmax(0, 1fr) 320px; }
+  .doc-head, .doc-lines { grid-column: 1; }
+  .doc-sum { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: var(--s4); }
+}
+.doc-head, .doc-lines, .doc-sum { display: flex; flex-direction: column; gap: var(--s3); }
+.doc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.doc-line { padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.doc-line.has-error { border-color: var(--danger); }
+.doc-line__top { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.doc-line__top b { font-weight: 800; }
+.doc-line__top small { color: var(--text3); font-size: var(--fs-xs); font-weight: 600; flex: 1; min-width: 160px; }
+.doc-line__fields { display: grid; gap: var(--s2); margin-top: var(--s2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); align-items: end; }
+.doc-line__fields label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.doc-line__fields label > span, .doc-line__sum span { font-size: var(--fs-xs); font-weight: 700; color: var(--text3); }
+.doc-line__fields .ui-input { height: 42px; padding: 0 var(--s3); }
+.doc-line__sum { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding-bottom: 8px; }
+.doc-line__sum b { font-weight: 900; color: var(--primary); font-variant-numeric: tabular-nums; }
+.doc-line__err { margin: 6px 0 0; color: var(--danger); font-size: var(--fs-xs); font-weight: 700; }
+.doc-sum__total { display: flex; align-items: baseline; justify-content: space-between; }
+.doc-sum__total span { color: var(--text2); font-weight: 700; }
+.doc-sum__total b { font-size: var(--fs-2xl); font-weight: 900; font-variant-numeric: tabular-nums; }
+.doc-sum__note { margin: 0; padding: var(--s3); border-radius: var(--r-md); background: var(--surface2); color: var(--text2); font-size: var(--fs-sm); line-height: 1.6; }
+.doc-sum__note.is-debt { background: var(--warning-s); color: var(--warning); }
+.pf-seg--plain button[aria-checked='true']:last-child { color: var(--primary); }
+
+/* ── Ro'yxatlar (hujjatlar, inventarizatsiyalar) ── */
+.doc-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.doc-card {
+  width: 100%; display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); text-align: left;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
+}
+.doc-card:hover { border-color: var(--border2); }
+.doc-card[aria-expanded='true'] { border-color: var(--primary); }
+.doc-card__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.doc-card__main small { color: var(--text2); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-card__side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-variant-numeric: tabular-nums; }
+.doc-card__side b { font-weight: 900; }
+.doc-card__side small { font-size: var(--fs-sm); font-weight: 700; }
+.doc-detail { margin: 4px 0 var(--s2); padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--surface2); }
+.doc-detail table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.doc-detail th { text-align: left; color: var(--text3); font-weight: 700; font-size: var(--fs-xs); padding: 4px 6px; }
+.doc-detail td { padding: 6px; border-top: 1px dashed var(--border); }
+.doc-detail td:not(:first-child), .doc-detail th:not(:first-child) { text-align: right; white-space: nowrap; }
+.doc-detail__foot { display: flex; flex-wrap: wrap; gap: var(--s4); margin-top: var(--s2); color: var(--text2); font-size: var(--fs-sm); }
+.tone-danger { color: var(--danger); }
+.tone-success { color: var(--success); }
+
+/* ── Inventarizatsiya ── */
+.inv-sum { display: grid; gap: var(--s2); grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: var(--s3); }
+@media (max-width: 767px) { .inv-sum > div { padding: var(--s2) var(--s3); } .inv-sum b { font-size: var(--fs-lg); } }
+.inv-sum > div { display: flex; flex-direction: column; gap: 2px; padding: var(--s3) var(--s4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.inv-sum span { color: var(--text2); font-size: var(--fs-sm); font-weight: 700; }
+.inv-sum b { font-size: var(--fs-xl); font-weight: 900; font-variant-numeric: tabular-nums; }
+.inv-sum small { color: var(--text3); font-size: var(--fs-xs); }
+.inv-search { display: flex; flex-direction: column; gap: var(--s2); margin-bottom: var(--s3); }
+.inv-rows { list-style: none; margin: var(--s3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.inv-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--s3);
+  padding: var(--s2) var(--s3); border: 1px solid var(--border); border-left-width: 4px; border-radius: var(--r-md); background: var(--surface);
+}
+.inv-row.is-short { border-left-color: var(--danger); }
+.inv-row.is-over { border-left-color: var(--warning); }
+.inv-row.is-ok { border-left-color: var(--success); }
+.inv-row__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.inv-row__main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv-row__main small { color: var(--text3); font-size: var(--fs-xs); font-weight: 600; }
+.inv-row__count { display: flex; align-items: center; gap: 6px; }
+.inv-row__count .ui-input { width: 96px; height: 42px; padding: 0 var(--s2); text-align: right; font-variant-numeric: tabular-nums; }
+.inv-row__unit { color: var(--text3); font-size: var(--fs-xs); font-weight: 700; min-width: 22px; }
+.inv-row__diff { display: flex; flex-direction: column; align-items: flex-end; min-width: 76px; font-variant-numeric: tabular-nums; }
+.inv-row.is-short .inv-row__diff { color: var(--danger); }
+.inv-row.is-over .inv-row__diff { color: var(--warning); }
+.inv-row.is-ok .inv-row__diff { color: var(--success); }
+.inv-row__diff small { font-size: var(--fs-xs); font-weight: 700; }
+@media (max-width: 520px) {
+  .inv-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .inv-row__diff { grid-column: 1; grid-row: 2; flex-direction: row; gap: var(--s2); align-items: baseline; }
+}
+
+/* Telefon: jami raqamlar bir qatorda (−71 056 ikki qatorga bo'linmasin) */
+@media (max-width: 767px) {
+  .inv-sum { gap: 6px; }
+  .inv-sum > div { padding: 8px 10px; min-width: 0; }
+  .inv-sum span { font-size: 11px; }
+  .inv-sum b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .inv-sum small { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}

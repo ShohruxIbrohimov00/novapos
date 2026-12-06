@@ -1,4 +1,4 @@
-import { forwardRef, useId, type InputHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 
 interface FieldBase {
   label?: string;
@@ -11,15 +11,20 @@ interface FieldBase {
   money?: boolean;
 }
 
-export type FieldProps = FieldBase & InputHTMLAttributes<HTMLInputElement>;
+interface InputExtra {
+  /** Maydon ichida o'ngda (masalan, "parolni ko'rsatish" tugmasi) — izoh/xato chiqsa ham joyidan siljimaydi */
+  trailing?: ReactNode;
+}
+
+export type FieldProps = FieldBase & InputExtra & InputHTMLAttributes<HTMLInputElement>;
 
 export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
-  { label, hint, error, required, icon, money, className = '', id, ...rest }, ref,
+  { label, hint, error, required, icon, money, trailing, className = '', id, ...rest }, ref,
 ) {
   const auto = useId();
   const fid = id ?? auto;
   const describedBy = error ? `${fid}-err` : hint ? `${fid}-hint` : undefined;
-  const cls = ['ui-input', icon && 'ui-input--icon', error && 'ui-input--error', money && 'ui-input--money', className]
+  const cls = ['ui-input', icon && 'ui-input--icon', trailing && 'ui-input--trail', error && 'ui-input--error', money && 'ui-input--money', className]
     .filter(Boolean).join(' ');
   return (
     <div className="ui-field">
@@ -32,6 +37,7 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
         {icon && <i className={`fa-solid ${icon} ui-field__icon`} aria-hidden="true" />}
         <input ref={ref} id={fid} className={cls} aria-invalid={!!error || undefined}
                aria-describedby={describedBy} required={required} {...rest} />
+        {trailing && <span className="ui-field__trail">{trailing}</span>}
       </div>
       {error ? <span id={`${fid}-err`} className="ui-field__error">{error}</span>
         : hint ? <span id={`${fid}-hint`} className="ui-field__hint">{hint}</span> : null}

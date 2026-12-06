@@ -34,7 +34,7 @@ def test_expired_store_gets_402(owner, expire_store):
     expire_store(owner.store_id)
     r = owner.get("/api/products/")
     assert r.status_code == 402
-    assert r.json()["detail"]["code"] == "SUBSCRIPTION_EXPIRED"
+    assert r.json()["code"] == "SUBSCRIPTION_EXPIRED"
 
 
 def test_expired_store_can_still_pay(owner, expire_store, tarif):
@@ -62,7 +62,7 @@ def test_full_payment_flow(owner, superadmin, expire_store, tarif):
     assert _upload(owner, tarif["id"]).status_code == 200
     r = owner.get("/api/products/")
     assert r.status_code == 402
-    assert r.json()["detail"]["code"] == "SUBSCRIPTION_EXPIRED_PENDING"
+    assert r.json()["code"] == "SUBSCRIPTION_EXPIRED_PENDING"
 
     reqs = superadmin.get("/api/superadmin/requests").json()
     mine = [q for q in reqs if q["store_id"] == owner.store_id]

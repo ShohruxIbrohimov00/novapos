@@ -42,3 +42,8 @@ h1, h2, h3, p { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Ilova ichida so'zga uzoq bosilganda chiqadigan "Google'dan qidirish" oynasi kerak emas.
+   Maydonlar va nusxa olinishi kerak bo'lgan joylar (.selectable) o'z holicha qoladi. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable], .selectable { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }

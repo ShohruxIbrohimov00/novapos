@@ -1,25 +1,61 @@
-import { useState } from 'react';
-import { money, parseNum, qty as fmtQty } from '@/lib/format';
+import { useId, useState } from 'react';
+import { cleanNumInput, money, parseNum, qty as fmtQty } from '@/lib/format';
 import { UNITS, type Category, type Unit } from '@/lib/products';
 import { CameraScanner } from '@/components/CameraScanner';
-import { Button, Chips, Field, IconButton, NumField, Select, Switch } from '@/components/ui';
+import { Field, IconButton, Select, type FieldProps } from '@/components/ui';
 import { CategoriesModal } from './CategoriesModal';
 
-export function UnitPills({ value, onChange }: { value: Unit; onChange: (u: Unit) => void }) {
-  return <Chips ariaLabel="O'lchov birligi" value={value} onChange={(u) => { if (u) onChange(u); }} options={UNITS} />;
+/** Son maydoni: telefonda raqamli klaviatura, vergul ham qabul qilinadi, pul bo'lsa ostida "12 500 so'm" */
+/** "12500.5" → "12 500.5" (butun qism uch xonadan) */
+function groupDigits(v: string): string {
+  if (!v) return v;
+  const [int, frac] = v.split('.');
+  const g = int.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return frac !== undefined ? `${g}.${frac}` : g;
+}
+
+export function NumField({ value, onValue, isMoney, decimals = true, hint, ...rest }:
+  Omit<FieldProps, 'value' | 'onChange'> & { value: string; onValue: (v: string) => void; isMoney?: boolean; decimals?: boolean }) {
+  // Summa maydonning o'zida guruhlanadi ("9 500") — ostida takror yozish shart emas (joy tejaladi)
+  const shown = isMoney ? groupDigits(value) : value;
+  return (
+    <Field inputMode={decimals ? 'decimal' : 'numeric'} autoComplete="off" value={shown}
+           onChange={(e) => onValue(cleanNumInput(e.target.value, decimals))}
+           hint={hint} {...rest} />
+  );
+}
+
+export function UnitPills({ value, onChange, disabled }: { value: Unit; onChange: (u: Unit) => void; disabled?: boolean }) {
+  return (
+    <div className="pf-units" role="radiogroup" aria-label="O'lchov birligi">
+      {UNITS.map((u) => (
+        <button key={u.value} type="button" role="radio" aria-checked={value === u.value} disabled={disabled}
+                className="pf-unit" onClick={() => onChange(u.value)}>{u.label}</button>
+      ))}
+    </div>
+  );
 }
 
 export function CategorySelect({ value, onChange, categories, onCreated }:
   { value: number | null; onChange: (id: number | null) => void; categories: Category[]; onCreated: () => Promise<void> | void }) {
+  const id = useId();
   const [open, setOpen] = useState(false);
   return (
-    <>
-      <Select label="Kategoriya" icon="fa-tag" value={value} onChange={onChange} clearable placeholder="Kategoriyasiz"
-              options={categories.map((c) => ({ value: c.id, label: c.name }))}
-              footer={(close) => <Button variant="ghost" size="sm" icon="fa-plus" onClick={() => { close(); setOpen(true); }}>Yangi kategoriya</Button>} />
+    <div className="ui-field">
+      <label className="ui-field__label" htmlFor={id}>Kategoriya</label>
+      <div className="pf-row">
+        <Select<number | null> bare id={id} aria-label="Kategoriya" value={value} onChange={onChange} placeholder="Kategoriyasiz"
+                options={[{ value: null, label: 'Kategoriyasiz' }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
+                footer={(close) => (
+                  <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => { close(); setOpen(true); }}>
+                    <i className="fa-solid fa-plus" aria-hidden="true" /> Yangi kategoriya
+                  </button>
+                )} />
+        <IconButton icon="fa-plus" label="Yangi kategoriya" className="pf-sqbtn" onClick={() => setOpen(true)} />
+      </div>
       <CategoriesModal open={open} onClose={() => setOpen(false)} categories={categories} onChanged={onCreated}
                        onPick={(c) => onChange(c.id)} />
-    </>
+    </div>
   );
 }
 
@@ -54,7 +90,11 @@ export function QtyInput({ label, value, onValue, unit, autoFocus }:
   return (
     <div className="pf-qty">
       {canBulk && (
-        <Switch label="Blok bilan" checked={bulk} onChange={(v) => { setBulk(v); if (!v) { setPacks(''); setPer(''); } }} />
+        <label className="pf-switch">
+          <input type="checkbox" checked={bulk} onChange={(e) => { setBulk(e.target.checked); if (!e.target.checked) { setPacks(''); setPer(''); } }} />
+          <span className="pf-switch__track" aria-hidden="true" />
+          Blok bilan
+        </label>
       )}
       {bulk && canBulk ? (
         <div className="pf-bulk">

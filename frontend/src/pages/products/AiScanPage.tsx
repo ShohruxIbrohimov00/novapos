@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '@/lib/api';
 import { isAdmin } from '@/lib/auth';
-import { dateTime, money, parseNum } from '@/lib/format';
+import { cleanNumInput, dateTime, money, parseNum } from '@/lib/format';
 import { UNITS, type Product, type Unit } from '@/lib/products';
 import { useProducts } from '@/lib/useProducts';
-import { Badge, Button, EmptyState, IconButton, Modal, Page, Skeleton, Tabs, useToast, Field, NumField, Select } from '@/components/ui';
+import { Badge, Button, EmptyState, IconButton, Modal, Page, Select, Skeleton, Tabs, useToast } from '@/components/ui';
 import './products.css';
 import './ai.css';
 
@@ -69,7 +69,10 @@ export function AiScanPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const camRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { api<HistRow[]>('/api/ai/scan/history?limit=5').then(setHist).catch(() => setHist([])); }, []);
+  const [quota, setQuota] = useState<{ limit: number; used: number; left: number; resets_on: string } | null>(null);
+  const loadQuota = () => api<{ limit: number; used: number; left: number; resets_on: string }>('/api/ai/quota').then(setQuota).catch(() => {});
+  useEffect(() => { api<HistRow[]>('/api/ai/scan/history?limit=5').then(setHist).catch(() => setHist([])); loadQuota(); }, []);
+  const noPhoto = !!quota && quota.left <= 0;
   useEffect(() => { try { if (rows) sessionStorage.setItem(STORE_KEY, JSON.stringify(rows)); else sessionStorage.removeItem(STORE_KEY); } catch { /* yopiq */ } }, [rows]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   useEffect(() => {
@@ -87,6 +90,7 @@ export function AiScanPage() {
     if (!f) return;
     const img = /^image\/(jpeg|png|webp)$/.test(f.type), xls = /\.xlsx?$/i.test(f.name);
     if (!img && !xls) { setErr('Faqat rasm (JPG, PNG, WEBP) yoki Excel (.xlsx)'); return; }
+    if (img && noPhoto) { setErr(`Bu oy rasm orqali kiritish limiti tugadi (${quota!.limit} ta). Excel orqali cheksiz qo'shish mumkin.`); return; }
     if (f.size > 10 * 1024 * 1024) { setErr("Fayl 10 MB dan kichik bo'lsin"); return; }
     if (preview) URL.revokeObjectURL(preview);
     setErr(null); setFile(f); setPreview(img ? URL.createObjectURL(f) : null);
@@ -107,7 +111,7 @@ export function AiScanPage() {
       }));
       setFile(null); setPreview(null);
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Tahlil qilinmadi'); }
-    finally { setBusy(false); }
+    finally { setBusy(false); loadQuota(); }
   };
 
   const set = (key: number, patch: Partial<Row>) => setRows((rs) => rs && rs.map((r) => {
@@ -148,12 +152,21 @@ export function AiScanPage() {
   const HINTS = ['Rasm o\'qilmoqda…', 'Tovar nomlari aniqlanmoqda…', 'Narxlar va miqdorlar ajratilmoqda…', 'Ombordagi tovarlar bilan solishtirilmoqda…'];
 
   return (
-    <Page title="AI orqali qo'shish" sub={rows ? `${list.length} ta tovar topildi` : 'Rasm yoki Excel'} back={() => (rows ? setRows(null) : nav('/products'))}>
+    <Page title="AI orqali qo'shish" sub={rows ? `${list.length} ta tovar topildi` : undefined} back={() => (rows ? setRows(null) : nav('/products'))}>
       {!rows ? (
         <div className="ai-layout">
           <section className="pf-card">
             <div className="pf-card__head"><span><i className="fa-solid fa-wand-magic-sparkles" aria-hidden="true" /> Faktura, nakladnoy yoki ro'yxat rasmi</span></div>
             <p className="pf-help">Ta'minotchi bergan hujjatni suratga oling — AI tovar nomi, miqdori va narxini o'qiydi. Saqlashdan oldin hammasini tekshirasiz.</p>
+            {quota && (
+              <div className={`ai-quota${noPhoto ? ' is-out' : ''}`} role="status">
+                <i className={`fa-solid ${noPhoto ? 'fa-circle-exclamation' : 'fa-camera'}`} aria-hidden="true" />
+                <span>{noPhoto
+                  ? <>Bu oy rasm limiti tugadi · <b>{quota.resets_on.slice(8, 10)}.{quota.resets_on.slice(5, 7)}</b> dan yangilanadi. Excel — cheksiz.</>
+                  : <>Bu oy rasm orqali: <b>{quota.left}</b> / {quota.limit} ta qoldi · Excel — cheksiz</>}</span>
+                <span className="ai-quota__bar" aria-hidden="true"><span style={{ width: `${Math.min(100, (quota.used / Math.max(1, quota.limit)) * 100)}%` }} /></span>
+              </div>
+            )}
             <input ref={fileRef} type="file" className="sr-only" id="ai-file" accept="image/jpeg,image/png,image/webp,.xlsx,.xls" onChange={(e) => pick(e.target.files?.[0])} />
             <input ref={camRef} type="file" className="sr-only" accept="image/*" capture="environment" onChange={(e) => pick(e.target.files?.[0])} aria-label="Kamera" />
             {file ? (
@@ -164,8 +177,8 @@ export function AiScanPage() {
               </div>
             ) : (
               <div className="ai-pick">
-                <button type="button" className="ai-pick__btn ai-pick__btn--cam" onClick={() => camRef.current?.click()}><i className="fa-solid fa-camera" aria-hidden="true" /><b>Suratga olish</b><small>Telefon kamerasi</small></button>
-                <label htmlFor="ai-file" className="ai-pick__btn"><i className="fa-solid fa-file-arrow-up" aria-hidden="true" /><b>Fayl tanlash</b><small>Rasm yoki Excel (.xlsx)</small></label>
+                <button type="button" className="ai-pick__btn ai-pick__btn--cam" disabled={noPhoto} onClick={() => camRef.current?.click()}><i className="fa-solid fa-camera" aria-hidden="true" /><b>Suratga olish</b><small>Telefon kamerasi</small></button>
+                <label htmlFor="ai-file" className="ai-pick__btn"><i className="fa-solid fa-file-arrow-up" aria-hidden="true" /><b>Fayl tanlash</b><small>{noPhoto ? 'Excel (.xlsx)' : 'Rasm yoki Excel (.xlsx)'}</small></label>
               </div>
             )}
             {err && <div className="au-err" role="alert">{err}</div>}
@@ -221,14 +234,15 @@ export function AiScanPage() {
                                   onClick={() => setRows((rs) => rs && rs.filter((x) => x.key !== r.key))} />
                     </div>
                     <div className="ai-grid">
-                      <div className="ai-f--name"><Field label="Nomi" value={r.name} onChange={(e) => set(r.key, { name: e.target.value })} /></div>
-                      <Field label="Shtrix-kod" className="pf-mono" inputMode="numeric" value={r.barcode} onChange={(e) => set(r.key, { barcode: e.target.value.replace(/\s/g, '') })} />
-                      <NumField label="Miqdor" value={r.qty} onValue={(v) => set(r.key, { qty: v })} />
-                      <Select label="Birlik" size="sm" value={r.unit} onChange={(v) => set(r.key, { unit: v ?? 'dona' })} options={UNITS} />
-                      <NumField label="Kelish narxi" hint="" value={r.pin} onValue={(v) => set(r.key, { pin: v })} placeholder={m ? money(m.price_in, false) : '0'} />
-                      <NumField label="Sotuv narxi" hint="" required={isNew(r)} value={r.pout} error={noPrice(r) ? "Narx yo'q" : null}
-                                disabled={!!m && !admin} onValue={(v) => set(r.key, { pout: v })} placeholder={m ? money(m.price_out, false) : 'Majburiy'} />
-                      {isNew(r) && <Field label="Kategoriya" value={r.cat} onChange={(e) => set(r.key, { cat: e.target.value })} placeholder="Ixtiyoriy" />}
+                      <label className="ai-f ai-f--name"><span>Nomi</span><input className="ui-input" value={r.name} onChange={(e) => set(r.key, { name: e.target.value })} /></label>
+                      <label className="ai-f"><span>Shtrix-kod</span><input className="ui-input pf-mono" inputMode="numeric" value={r.barcode} onChange={(e) => set(r.key, { barcode: e.target.value.replace(/\s/g, '') })} /></label>
+                      <label className="ai-f"><span>Miqdor</span><input className="ui-input" inputMode="decimal" value={r.qty} onChange={(e) => set(r.key, { qty: cleanNumInput(e.target.value) })} /></label>
+                      <div className="ai-f"><span aria-hidden="true">Birlik</span>
+                        <Select<Unit> bare aria-label="Birlik" value={r.unit} onChange={(u) => set(r.key, { unit: u })} options={UNITS} /></div>
+                      <label className="ai-f"><span>Kelish narxi</span><input className="ui-input" inputMode="decimal" value={r.pin} onChange={(e) => set(r.key, { pin: cleanNumInput(e.target.value) })} placeholder={m ? money(m.price_in, false) : '0'} /></label>
+                      <label className="ai-f"><span>Sotuv narxi{isNew(r) && ' *'}</span><input className={`ui-input${noPrice(r) ? ' ui-input--error' : ''}`} inputMode="decimal" value={r.pout}
+                             disabled={!!m && !admin} onChange={(e) => set(r.key, { pout: cleanNumInput(e.target.value) })} placeholder={m ? money(m.price_out, false) : 'Majburiy'} /></label>
+                      {isNew(r) && <label className="ai-f"><span>Kategoriya</span><input className="ui-input" value={r.cat} onChange={(e) => set(r.key, { cat: e.target.value })} placeholder="Ixtiyoriy" /></label>}
                     </div>
                   </li>
                 );
@@ -237,7 +251,7 @@ export function AiScanPage() {
           )}
           <Button variant="ghost" icon="fa-plus" onClick={() => setRows((rs) => [...(rs ?? []), { key: ++rk, name: '', barcode: '', qty: '', unit: 'dona', pin: '', pout: '', cat: '', conf: 1, matchId: null, unlinked: false }])}>Qator qo'shish</Button>
           <div className="pf-savebar">
-            <Button size="lg" block variant="success" icon="fa-check-double" loading={saving} onClick={save}>Omborga saqlash ({list.length})</Button>
+            <Button size="lg" block variant="primary" icon="fa-check-double" loading={saving} onClick={save}>Omborga saqlash ({list.length})</Button>
           </div>
         </div>
       )}

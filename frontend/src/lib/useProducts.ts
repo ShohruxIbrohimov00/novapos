@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { getAll, replaceAll } from '@/lib/db';
+import { useLive, type ProductEdited, type StockItem } from '@/lib/live';
 import type { Product } from './products';
 
 /**
@@ -55,6 +56,40 @@ export function useProducts() {
       return next;
     });
   }, []);
+
+  // ── Real vaqt: boshqa kassa sotsa, admin narxni o'zgartirsa, kirim bo'lsa — ekran darhol yangilanadi
+  const patch = useCallback((fn: (p: Product) => Product | null) => {
+    setProducts((list) => {
+      let changed = false;
+      const next: Product[] = [];
+      for (const p of list) {
+        const q = fn(p);
+        if (q !== p) changed = true;
+        if (q) next.push(q);
+      }
+      if (!changed) return list;
+      replaceAll('products_cache', next).catch(() => {});
+      return next;
+    });
+  }, []);
+  const refreshSoon = useRef<ReturnType<typeof setTimeout>>();
+  useLive(['connected', 'stock_updated', 'product_edited', 'product_added', 'product_deleted'], (ev, data) => {
+    if (ev === 'stock_updated') {
+      const items = new Map(((data.items as StockItem[]) ?? []).map((i) => [i.product_id, i.new_qty]));
+      patch((p) => (items.has(p.id) && items.get(p.id) !== p.quantity ? { ...p, quantity: items.get(p.id)! } : p));
+    } else if (ev === 'product_edited') {
+      const e = data as unknown as ProductEdited;
+      patch((p) => (p.id !== e.product_id ? p
+        : { ...p, name: e.name, quantity: e.quantity, price_out: e.price_out, barcode: e.barcode, short_code: e.short_code }));
+    } else if (ev === 'product_deleted') {
+      const id = Number(data.product_id);
+      patch((p) => (p.id === id ? null : p));
+    } else {
+      // Yangi tovar (to'liq ma'lumot kerak) yoki qayta ulanish (o'tkazib yuborilgan o'zgarishlar) — ro'yxatni qayta olish
+      clearTimeout(refreshSoon.current);
+      refreshSoon.current = setTimeout(refresh, 300);
+    }
+  });
 
   return { products, ready, synced, refresh, decreaseStock };
 }

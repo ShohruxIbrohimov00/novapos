@@ -19,10 +19,11 @@
 .ui-btn--lg { min-height: 56px; padding: 0 var(--s6); font-size: var(--fs-lg); border-radius: var(--r-lg); }
 .ui-btn--block { width: 100%; }
 .ui-btn--primary { background: linear-gradient(135deg, var(--primary), var(--primary-h)); color: #fff; box-shadow: var(--sh-pri); }
-.ui-btn--success { background: linear-gradient(135deg, #10b981, #059669); color: #fff; box-shadow: var(--sh-suc); }
+/* Hamma asosiy tugmalar ko'k — 'success' ham 'primary' bilan bir xil */
+.ui-btn--success { background: linear-gradient(135deg, var(--primary), var(--primary-h)); color: #fff; box-shadow: var(--sh-pri); }
 .ui-btn--danger  { background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; box-shadow: var(--sh-dan); }
-.ui-btn--ghost   { background: var(--surface2); color: var(--text2); }
-.ui-btn--ghost:hover:not(:disabled) { background: var(--surface3); color: var(--text); }
+.ui-btn--ghost   { background: var(--surface3); color: var(--text); border-color: var(--border2); }
+.ui-btn--ghost:hover:not(:disabled) { background: var(--border); color: var(--text); }
 .ui-btn--outline { background: transparent; border-color: var(--border2); color: var(--text2); }
 .ui-btn--outline:hover:not(:disabled) { color: var(--text); border-color: var(--text3); }
 .ui-btn--danger-soft { background: var(--danger-s); color: var(--danger); }
@@ -53,10 +54,16 @@
   transition: border-color .15s, background .15s, box-shadow .15s;
 }
 .ui-input::placeholder { color: var(--text3); font-weight: 500; }
-.ui-input:focus { border-color: var(--primary); background: var(--surface); box-shadow: 0 0 0 4px var(--primary-t); }
+/* Fokus — bitta aniq chegara (avval chegara + tashqi halqa "ikki qavat" ko'rinardi) */
+.ui-input:focus { border-color: var(--primary); background: var(--surface); box-shadow: none; }
 .ui-input--icon { padding-left: 40px; }
 .ui-input--error { border-color: var(--danger); }
 .ui-input--money { font-size: 22px !important; font-weight: 900; height: 56px; }
+select.ui-input {
+  appearance: none; -webkit-appearance: none; padding-right: 40px; cursor: pointer; color: var(--text);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 14px center;
+}
 .ui-input:disabled { opacity: .6; cursor: not-allowed; }
 textarea.ui-input { height: auto; min-height: 88px; padding: var(--s3) var(--s4); resize: vertical; }
 .ui-field__hint  { font-size: var(--fs-xs); color: var(--text3); }
@@ -94,6 +101,9 @@ textarea.ui-input { height: auto; min-height: 88px; padding: var(--s3) var(--s4)
   font-size: var(--fs-sm); font-weight: 800;
 }
 .ui-tab[aria-selected='true'] { background: var(--primary); color: #fff; }
+/* Teng ustunli tablar (oynalar ichida): hech qachon yonga surilmaydi, tor ekranda 2 qatorga o'tadi */
+.ui-tabs--fill { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 72px), 1fr)); overflow: visible; }
+.ui-tabs--fill .ui-tab { padding: 0 var(--s2); min-height: 42px; white-space: normal; line-height: 1.15; }
 .ui-tab__count { margin-left: 6px; opacity: .75; font-weight: 700; }
 
 /* ── Ko'rsatkich ───────────────────────────────────────── */
@@ -143,11 +153,25 @@ textarea.ui-input { height: auto; min-height: 88px; padding: var(--s3) var(--s4)
 .ui-modal__title { font-size: var(--fs-lg); font-weight: 900; }
 .ui-modal__body { padding: var(--s2) var(--s5) var(--s5); overflow-y: auto; display: flex; flex-direction: column; gap: var(--s3); }
 .ui-modal__foot { display: flex; gap: var(--s2); padding: var(--s3) var(--s5) var(--s5); border-top: 1px solid var(--border); }
-.ui-modal__foot > * { flex: 1; }
+.ui-modal__foot > * { flex: 1; min-width: 0; }
+/* Telefon: asosiy (oxirgi) tugma kengroq; uzun matn tugmani ekrandan chiqarib yubormaydi */
+@media (max-width: 767px) { .ui-modal__foot > *:last-child:not(:first-child) { flex: 1.6; } }
+.ui-modal__foot .ui-btn { white-space: normal; line-height: 1.15; text-align: center; }
+/* Telefon: pastdan chiqadigan varaq — tortqich chizig'i, klaviatura ochilsa ham sig'adi */
+@media (max-width: 767px) {
+  .ui-modal { max-height: calc(100dvh - max(env(safe-area-inset-top, 0px), 24px)); }
+  .ui-modal::before { content: ''; align-self: center; width: 40px; height: 4px; margin-top: 8px; border-radius: 4px; background: var(--border2); }
+  .ui-modal__head { padding-top: var(--s3); }
+  .ui-modal__body { overscroll-behavior: contain; }
+  .ui-modal__foot { padding-bottom: max(var(--s4), env(safe-area-inset-bottom, 0px)); }
+}
 @media (min-width: 768px) {
   .ui-modal-backdrop { align-items: center; padding: var(--s6); }
-  .ui-modal { border-radius: var(--r-xl); border: 1px solid var(--border); animation: ui-pop .18s ease-out; }
+  .ui-modal { border-radius: var(--r-xl); border: 1px solid var(--border); animation: ui-pop .18s ease-out; max-height: min(88dvh, 920px); }
   .ui-modal--wide { max-width: 760px; }
+  .ui-modal--xl { max-width: 1040px; }
+  .ui-modal__foot { justify-content: flex-end; }
+  .ui-modal__foot > * { flex: 0 1 auto; min-width: 140px; }
 }
 @keyframes ui-fade { from { opacity: 0; } }
 @keyframes ui-sheet-up { from { transform: translateY(100%); } }
@@ -179,13 +203,20 @@ textarea.ui-input { height: auto; min-height: 88px; padding: var(--s3) var(--s4)
   padding: var(--s3) var(--s4); padding-top: max(var(--s3), env(safe-area-inset-top, 0px));
   display: flex; flex-direction: column; gap: var(--s3);
 }
-.ui-page__titlerow { display: flex; align-items: center; gap: var(--s3); min-height: 44px; }
-.ui-page__titles { flex: 1; min-width: 0; }
-.ui-page__sub { font-size: var(--fs-sm); color: var(--text3); font-weight: 600; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Sarlavha va tugmalar sig'masa — tugmalar keyingi qatorga o'tadi (sarlavha siqilib qolmaydi) */
+.ui-page__titlerow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-height: 44px; }
+.ui-page__titles { flex: 1 1 200px; min-width: 0; }
+.ui-page__sub {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px;
+  font-size: var(--fs-sm); color: var(--text3); font-weight: 600; margin-top: 2px;
+}
 .ui-page__back { flex-shrink: 0; }
 .ui-page__title { display: block; min-width: 0; font-size: var(--fs-xl); font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ui-page__actions { display: flex; gap: var(--s2); flex-shrink: 0; }
+.ui-page__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); flex-shrink: 0; margin-left: auto; }
+/* Telefon: tugmalar alohida qatorga tushsa — teng kenglikda */
+@media (max-width: 767px) { .ui-page__actions { flex: 1 0 auto; } .ui-page__actions > * { flex: 1 1 auto; } }
 .ui-page__body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s4); -webkit-overflow-scrolling: touch; }
+.ui-page__head--compact { gap: var(--s2); padding-top: max(var(--s2), env(safe-area-inset-top, 0px)); padding-bottom: var(--s2); }
 @media (min-width: 1024px) {
   .ui-page__head { padding: var(--s4) var(--s6); }
   .ui-page__body { padding: var(--s5) var(--s6); }
@@ -194,124 +225,128 @@ textarea.ui-input { height: auto; min-height: 88px; padding: var(--s3) var(--s4)
 /* ── Davr tanlagich ── */
 .period-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .period-tabs::-webkit-scrollbar { display: none; }
-.period-dates { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.period-dates { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); max-width: 560px; }
 
-/* ── Select (yagona tanlash) ─────────────────────────────── */
+/* ── Select (yagona tanlash maydoni) ────────────────────── */
 .ui-select {
-  width: 100%; height: 48px; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s3) 0 var(--s4);
-  background: var(--surface2); border: 2px solid var(--border); border-radius: var(--r-md);
-  color: var(--text); font-weight: 600; text-align: left; cursor: pointer;
-  transition: border-color .15s, background .15s, box-shadow .15s;
+  display: flex; align-items: center; gap: var(--s2); text-align: left; cursor: pointer;
+  color: var(--text); font: inherit; font-weight: 600; padding-right: var(--s3);
 }
-.ui-select:hover:not(:disabled) { border-color: var(--border2); }
-.ui-select:focus-visible, .ui-select.is-open { outline: none; border-color: var(--primary); background: var(--surface); box-shadow: 0 0 0 4px var(--primary-t); }
-.ui-select:disabled { opacity: .6; cursor: not-allowed; }
-.ui-select--error { border-color: var(--danger); }
-.ui-select--sm { height: 42px; padding: 0 var(--s2) 0 var(--s3); }
-.ui-select__icon { color: var(--text3); width: 16px; text-align: center; }
+.ui-select.is-empty .ui-select__value { color: var(--text3); font-weight: 500; }
 .ui-select__value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ui-select__value.is-placeholder { color: var(--text3); font-weight: 500; }
-.ui-select__chev { font-size: 12px; color: var(--text3); transition: transform .15s; }
-.ui-select.is-open .ui-select__chev { transform: rotate(180deg); color: var(--primary); }
+.ui-select__chev { flex: none; font-size: 12px; color: var(--text3); transition: transform .15s; }
+.ui-select[aria-expanded="true"] { border-color: var(--primary); background: var(--surface); box-shadow: none; }
+.ui-select[aria-expanded="true"] .ui-select__chev { transform: rotate(180deg); }
 
 .ui-select-pop {
   position: fixed; z-index: 9500; display: flex; flex-direction: column; overflow: hidden;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--sh-xl);
-  animation: ui-pop .12s ease-out;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--sh-lg);
+  animation: ui-fade .12s ease-out;
 }
-@keyframes ui-pop { from { opacity: 0; transform: translateY(-4px); } }
-.ui-select-backdrop { position: fixed; inset: 0; z-index: 9500; background: rgba(15, 23, 42, .45); display: flex; align-items: flex-end; }
-.ui-select-pop--sheet {
-  position: relative; width: 100%; max-height: 75vh; border-radius: var(--r-xl) var(--r-xl) 0 0; border: none;
-  padding-bottom: env(safe-area-inset-bottom, 0px); animation: ui-sheet .18s ease-out;
+.ui-select__search { position: relative; flex: none; padding: var(--s2); border-bottom: 1px solid var(--border); }
+.ui-select__search i { position: absolute; left: 22px; top: 50%; transform: translateY(-50%); color: var(--text3); font-size: 13px; }
+.ui-select__search input {
+  width: 100%; height: 40px; padding: 0 var(--s3) 0 36px; border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: var(--surface2); color: var(--text); font: inherit; outline: none;
 }
-@keyframes ui-sheet { from { transform: translateY(40px); opacity: .6; } }
-@media (prefers-reduced-motion: reduce) { .ui-select-pop, .ui-select-pop--sheet { animation: none; } }
-.ui-select-pop__head { display: flex; align-items: center; justify-content: space-between; padding: var(--s3) var(--s3) var(--s2) var(--s4); font-weight: 900; }
-.ui-select-pop__search { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border-bottom: 1px solid var(--border); color: var(--text3); }
-.ui-select-pop__search input { flex: 1; min-width: 0; height: 36px; border: none; outline: none; background: transparent; color: var(--text); font-weight: 600; }
-.ui-select-pop__list { list-style: none; margin: 0; padding: var(--s1); overflow-y: auto; flex: 1; min-height: 0; }
-.ui-select-opt {
-  display: flex; align-items: center; gap: var(--s2); min-height: 40px; padding: var(--s2) var(--s3);
-  border-radius: var(--r-sm); cursor: pointer; font-weight: 600;
+.ui-select__search input:focus { border-color: var(--primary); background: var(--surface); }
+.ui-select__list { list-style: none; margin: 0; padding: var(--s1); overflow-y: auto; flex: 1; min-height: 0; outline: none; overscroll-behavior: contain; }
+.ui-select__opt {
+  display: flex; align-items: center; gap: var(--s2); min-height: 42px; padding: 8px var(--s3);
+  border-radius: var(--r-sm); cursor: pointer; color: var(--text); font-weight: 600;
 }
-.ui-select-pop--sheet .ui-select-opt { min-height: 52px; font-size: var(--fs-md); }
-.ui-select-opt i { width: 16px; text-align: center; color: var(--text3); }
-.ui-select-opt.is-active { background: var(--surface2); }
-.ui-select-opt[aria-selected='true'] { color: var(--primary); }
-.ui-select-opt[aria-selected='true'] i { color: var(--primary); }
-.ui-select-opt[aria-disabled='true'] { opacity: .45; cursor: not-allowed; }
-.ui-select-opt.is-empty { color: var(--text3); font-style: italic; }
-.ui-select-opt__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.ui-select-opt__text small { font-size: var(--fs-xs); color: var(--text3); font-weight: 600; font-style: normal; }
-.ui-select-opt__check { margin-left: auto; }
-.ui-select-pop__empty { padding: var(--s4); text-align: center; color: var(--text3); font-size: var(--fs-sm); }
-.ui-select-pop__foot { border-top: 1px solid var(--border); padding: var(--s1); }
-.ui-select-pop__foot .ui-btn { width: 100%; justify-content: flex-start; }
+.ui-select__opt > i:first-child { width: 18px; text-align: center; color: var(--text2); }
+.ui-select__opt.is-active { background: var(--primary-t); }
+.ui-select__opt[aria-selected="true"] { color: var(--primary); }
+.ui-select__opt[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.ui-select__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-select__hint { flex: none; color: var(--text3); font-size: var(--fs-sm); font-weight: 600; }
+.ui-select__check { flex: none; font-size: 12px; color: var(--primary); }
+.ui-select__empty { padding: var(--s4); text-align: center; color: var(--text3); font-size: var(--fs-sm); }
+.ui-select__foot { flex: none; padding: var(--s2); border-top: 1px solid var(--border); }
+.ui-select__foot .ui-btn { width: 100%; }
 
-/* ── Switch ─────────────────────────────────────────────── */
-.ui-switch { display: inline-flex; align-items: center; gap: var(--s3); cursor: pointer; font-weight: 700; font-size: var(--fs-sm); color: var(--text2); user-select: none; }
-.ui-switch.is-disabled { opacity: .5; cursor: not-allowed; }
-.ui-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
-.ui-switch__track { flex-shrink: 0; width: 44px; height: 26px; border-radius: 99px; background: var(--border2); position: relative; transition: background .15s; }
-.ui-switch__track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: var(--sh-sm); transition: transform .15s; }
-.ui-switch input:checked + .ui-switch__track { background: var(--primary); }
-.ui-switch input:checked + .ui-switch__track::after { transform: translateX(18px); }
-.ui-switch input:focus-visible + .ui-switch__track { outline: 3px solid var(--primary-t); outline-offset: 2px; }
-.ui-switch__text { display: flex; flex-direction: column; }
-.ui-switch__text small { font-size: var(--fs-xs); color: var(--text3); font-weight: 600; }
+/* Telefon: pastdan chiqadigan oyna */
+.ui-select-sheet-backdrop {
+  position: fixed; inset: 0; z-index: 9500; display: flex; align-items: flex-end;
+  background: rgba(0, 0, 0, .45); animation: ui-fade .15s ease-out;
+}
+.ui-select-sheet {
+  width: 100%; max-height: 75dvh; display: flex; flex-direction: column;
+  background: var(--surface); border-radius: var(--r-xl) var(--r-xl) 0 0; box-shadow: var(--sh-xl);
+  padding-bottom: env(safe-area-inset-bottom, 0px); animation: ui-sheet-up .22s cubic-bezier(.16, 1, .3, 1);
+}
+.ui-select-sheet__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s4) var(--s4) var(--s2); }
+.ui-select-sheet__head b { font-size: var(--fs-lg); font-weight: 800; }
+.ui-select-sheet__x {
+  width: 40px; height: 40px; border: none; border-radius: 50%; background: var(--surface2); color: var(--text2); cursor: pointer;
+}
+.ui-select-sheet .ui-select__opt { min-height: 48px; font-size: var(--fs-md); }
+@media (prefers-reduced-motion: reduce) { .ui-select-pop, .ui-select-sheet, .ui-select-sheet-backdrop { animation: none; } }
 
-/* ── Segmented ──────────────────────────────────────────── */
-.ui-seg { display: flex; gap: 3px; padding: 3px; height: 48px; border-radius: var(--r-md); background: var(--surface2); }
-.ui-seg__btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: none; border-radius: 10px; background: none; font-weight: 800; font-size: var(--fs-sm); color: var(--text2); }
-.ui-seg__btn:disabled { opacity: .5; }
-.ui-seg__btn[aria-checked='true'] { background: var(--surface); color: var(--primary); box-shadow: var(--sh-sm); }
-.ui-seg__btn--danger[aria-checked='true'] { color: var(--danger); }
+/* ── Sana tanlash (DatePicker) ──────────────────────────── */
+.ui-date__icon { flex: none; color: var(--text3); }
+.ui-date[aria-expanded="true"] .ui-date__icon { color: var(--primary); }
+.ui-cal-pop {
+  position: fixed; z-index: 9500; width: 312px; padding: var(--s3);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--sh-lg);
+  animation: ui-fade .12s ease-out;
+}
+.ui-cal-sheet .ui-cal { padding: 0 var(--s4) var(--s4); }
+.ui-cal__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--s2); }
+.ui-cal__head b { font-weight: 900; }
+.ui-cal__nav {
+  width: 36px; height: 36px; border: none; border-radius: var(--r-sm); background: var(--surface2); color: var(--text2); cursor: pointer;
+}
+.ui-cal__nav:hover { background: var(--surface3); color: var(--text); }
+.ui-cal__week, .ui-cal__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.ui-cal__week span { text-align: center; font-size: var(--fs-xs); font-weight: 800; color: var(--text3); padding: 4px 0; }
+.ui-cal__day {
+  aspect-ratio: 1; min-height: 36px; border: none; border-radius: var(--r-sm); background: none;
+  font: inherit; font-weight: 700; color: var(--text); cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.ui-cal__day:hover:not(:disabled) { background: var(--surface2); }
+.ui-cal__day:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.ui-cal__day.is-off { color: var(--text3); }
+.ui-cal__day.is-today { box-shadow: inset 0 0 0 1.5px var(--primary); color: var(--primary); }
+.ui-cal__day.is-sel { background: var(--primary); color: #fff; }
+.ui-cal__day:disabled { opacity: .3; cursor: not-allowed; }
+.ui-cal__foot { display: flex; gap: var(--s2); margin-top: var(--s3); }
+.ui-cal__foot button {
+  flex: 1; min-height: 38px; border: none; border-radius: var(--r-sm); background: var(--surface2);
+  font: inherit; font-weight: 800; font-size: var(--fs-sm); color: var(--text2); cursor: pointer;
+}
+.ui-cal__foot button:hover:not(:disabled) { background: var(--primary-s); color: var(--primary); }
+.ui-cal__foot button:disabled { opacity: .4; }
+@media (max-width: 767px) { .ui-cal__day { min-height: 44px; font-size: var(--fs-md); } }
 
-/* ── Chips ──────────────────────────────────────────────── */
-.ui-chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.ui-chips--scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--s4)); padding: 0 var(--s4) 2px; }
-.ui-chips--scroll::-webkit-scrollbar { display: none; }
-.ui-chip {
-  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 var(--s3);
-  border: 1px solid var(--border); border-radius: 999px; background: var(--surface2);
-  font-size: var(--fs-sm); font-weight: 700; color: var(--text2); white-space: nowrap;
+/* ── Nasiya daftari beti (mijozlar, kassa, hisobot) ── */
+.cust-pagebadge {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 30px; padding: 0 8px;
+  border-radius: var(--r-sm); background: var(--primary-s); color: var(--primary); font-weight: 900; font-variant-numeric: tabular-nums;
 }
-.ui-chip--sm { min-height: 32px; font-size: var(--fs-xs); }
-.ui-chip i { font-size: 12px; }
-.ui-chip__n { font-size: var(--fs-xs); color: var(--text3); font-weight: 700; }
-.ui-chip[aria-checked='true'] { background: var(--primary); border-color: var(--primary); color: #fff; }
-.ui-chip[aria-checked='true'] .ui-chip__n { color: rgba(255, 255, 255, .8); }
-.ui-chip--danger { color: var(--danger); }
-.ui-chip--danger[aria-checked='true'] { background: var(--danger); border-color: var(--danger); color: #fff; }
 
-/* ── "Yangi versiya chiqdi" ── */
-.update-banner {
-  position: fixed; z-index: 9500; left: 50%; transform: translateX(-50%);
-  bottom: calc(var(--nav-safe) + var(--s3));
-  width: max-content; max-width: calc(100vw - 2 * var(--s4));
-  display: flex; align-items: center; gap: var(--s3);
-  padding: var(--s2) var(--s2) var(--s2) var(--s4);
-  background: var(--text); color: var(--surface); border-radius: var(--r-lg); box-shadow: var(--sh-xl);
-  font-size: var(--fs-sm); font-weight: 700;
-  animation: update-in .3s cubic-bezier(.34, 1.56, .64, 1);
+/* Maydon ichida o'ngdagi element (parolni ko'rsatish tugmasi va h.k.) */
+.ui-input--trail { padding-right: 52px; }
+.ui-field__trail { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; }
+
+/* Select — faqat ikonka tugma (filtr) */
+.ui-select-icon {
+  position: relative; flex-shrink: 0; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border2); border-radius: var(--r-md); background: var(--surface3); color: var(--text); font-size: 15px; cursor: pointer;
 }
-.update-banner > .fa-solid { color: var(--primary); font-size: var(--fs-lg); }
-.update-banner__text { white-space: nowrap; }
-.update-banner__btn {
-  display: inline-flex; align-items: center; gap: var(--s2); min-height: 40px; padding: 0 var(--s4);
-  background: var(--primary); color: #fff; border: 0; border-radius: var(--r-md);
-  font: inherit; font-weight: 800; cursor: pointer;
+.ui-select-icon:hover { border-color: var(--primary); color: var(--primary); }
+.ui-select-icon[aria-expanded='true'] { border-color: var(--primary); color: var(--primary); }
+.ui-select-icon__dot {
+  position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--primary); box-shadow: 0 0 0 2px var(--surface3);
 }
-.update-banner__btn:disabled { opacity: .8; cursor: wait; }
-.update-banner__btn .ui-spinner { width: 14px; height: 14px; border-color: rgba(255, 255, 255, .4); border-top-color: #fff; }
-.update-banner__close {
-  width: 36px; height: 36px; border: 0; border-radius: var(--r-sm); background: transparent;
-  color: inherit; opacity: .7; cursor: pointer;
-}
-.update-banner__close:hover { opacity: 1; }
-@media (min-width: 768px) { .update-banner { bottom: var(--s5); } }
-@keyframes update-in { from { transform: translate(-50%, 20px); opacity: 0; } }
+
+/* ═══ Tugma ko'rinishi — oq kartochka ustida ham aniq (mijozlar sahifasi uslubida: fon + chegara) ═══ */
+.ui-tab { background: var(--surface3); color: var(--text); border: 1px solid var(--border2); }
+.ui-tab:hover:not([aria-selected='true']) { border-color: var(--primary); color: var(--primary); }
+.ui-tab[aria-selected='true'] { border-color: var(--primary); }
+.ui-btn--outline { background: var(--surface); border-color: var(--border2); color: var(--text); }
 
 /* ── Xatolik oynasi (ErrorBoundary) ── */
 .ui-crash {

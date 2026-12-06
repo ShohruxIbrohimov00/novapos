@@ -1,0 +1,146 @@
+"""Indekslar — eski bazalarda yetishmaganlari
+
+Eski avtomatik migratsiya yangi ustunni qo'shgan, ammo uning indeksini yaratmagan
+(masalan sales.shift_id — smena hisobotlari katta bazada butun jadvalni o'qirdi).
+Yangi bazada hammasi 0001 da bor — bu yerda hech narsa qilinmaydi (IF NOT EXISTS).
+
+Revision ID: 0002
+Revises: 0001
+"""
+from alembic import op
+
+revision = "0002"
+down_revision = "0001"
+branch_labels = None
+depends_on = None
+
+# (nomi, jadval, ustunlar, unique)
+INDEXES = [
+    ('idx_ai_scan_store'                       , 'ai_product_scans'      , ['store_id', 'created_at'], False),
+    ('ix_ai_product_scans_created_at'          , 'ai_product_scans'      , ['created_at'], False),
+    ('ix_ai_product_scans_id'                  , 'ai_product_scans'      , ['id'], False),
+    ('ix_ai_product_scans_store_id'            , 'ai_product_scans'      , ['store_id'], False),
+    ('idx_audit_store_date'                    , 'audit_logs'            , ['store_id', 'created_at'], False),
+    ('ix_audit_logs_action'                    , 'audit_logs'            , ['action'], False),
+    ('ix_audit_logs_created_at'                , 'audit_logs'            , ['created_at'], False),
+    ('ix_audit_logs_employee_id'               , 'audit_logs'            , ['employee_id'], False),
+    ('ix_audit_logs_id'                        , 'audit_logs'            , ['id'], False),
+    ('ix_audit_logs_store_id'                  , 'audit_logs'            , ['store_id'], False),
+    ('ix_cash_movements_created_at'            , 'cash_movements'        , ['created_at'], False),
+    ('ix_cash_movements_id'                    , 'cash_movements'        , ['id'], False),
+    ('ix_cash_movements_shift_id'              , 'cash_movements'        , ['shift_id'], False),
+    ('ix_cash_movements_store_id'              , 'cash_movements'        , ['store_id'], False),
+    ('idx_shift_emp_open'                      , 'cash_shifts'           , ['employee_id', 'closed_at'], False),
+    ('idx_shift_store_open'                    , 'cash_shifts'           , ['store_id', 'closed_at'], False),
+    ('ix_cash_shifts_closed_at'                , 'cash_shifts'           , ['closed_at'], False),
+    ('ix_cash_shifts_employee_id'              , 'cash_shifts'           , ['employee_id'], False),
+    ('ix_cash_shifts_id'                       , 'cash_shifts'           , ['id'], False),
+    ('ix_cash_shifts_opened_at'                , 'cash_shifts'           , ['opened_at'], False),
+    ('ix_cash_shifts_store_id'                 , 'cash_shifts'           , ['store_id'], False),
+    ('idx_category_store'                      , 'categories'            , ['store_id', 'name'], False),
+    ('ix_categories_id'                        , 'categories'            , ['id'], False),
+    ('ix_categories_store_id'                  , 'categories'            , ['store_id'], False),
+    ('idx_customer_debt'                       , 'customers'             , ['store_id', 'current_debt'], False),
+    ('idx_customer_store_phone'                , 'customers'             , ['store_id', 'phone'], False),
+    ('ix_customers_full_name'                  , 'customers'             , ['full_name'], False),
+    ('ix_customers_id'                         , 'customers'             , ['id'], False),
+    ('ix_customers_is_active'                  , 'customers'             , ['is_active'], False),
+    ('ix_customers_phone'                      , 'customers'             , ['phone'], False),
+    ('ix_customers_store_id'                   , 'customers'             , ['store_id'], False),
+    ('ux_customer_store_page'                  , 'customers'             , ['store_id', 'page_number'], True),
+    ('idx_debt_payment_cust_date'              , 'debt_payments'         , ['customer_id', 'payment_date'], False),
+    ('ix_debt_payments_id'                     , 'debt_payments'         , ['id'], False),
+    ('ix_debt_payments_payment_date'           , 'debt_payments'         , ['payment_date'], False),
+    ('ix_debt_payments_shift_id'               , 'debt_payments'         , ['shift_id'], False),
+    ('idx_employee_store_role'                 , 'employees'             , ['store_id', 'role'], False),
+    ('ix_employees_id'                         , 'employees'             , ['id'], False),
+    ('ix_employees_is_active'                  , 'employees'             , ['is_active'], False),
+    ('ix_employees_role'                       , 'employees'             , ['role'], False),
+    ('ix_employees_store_id'                   , 'employees'             , ['store_id'], False),
+    ('ix_employees_username'                   , 'employees'             , ['username'], True),
+    ('ix_expenses_category'                    , 'expenses'              , ['category'], False),
+    ('ix_expenses_created_at'                  , 'expenses'              , ['created_at'], False),
+    ('ix_expenses_id'                          , 'expenses'              , ['id'], False),
+    ('ix_expenses_shift_id'                    , 'expenses'              , ['shift_id'], False),
+    ('ix_expenses_store_id'                    , 'expenses'              , ['store_id'], False),
+    ('ix_inventory_docs_created_at'            , 'inventory_docs'        , ['created_at'], False),
+    ('ix_inventory_docs_id'                    , 'inventory_docs'        , ['id'], False),
+    ('ix_inventory_docs_status'                , 'inventory_docs'        , ['status'], False),
+    ('ix_inventory_docs_store_id'              , 'inventory_docs'        , ['store_id'], False),
+    ('ix_inventory_items_doc_id'               , 'inventory_items'       , ['doc_id'], False),
+    ('ix_inventory_items_id'                   , 'inventory_items'       , ['id'], False),
+    ('ux_inventory_item'                       , 'inventory_items'       , ['doc_id', 'product_id'], True),
+    ('idx_product_search'                      , 'products'              , ['store_id', 'name', 'is_deleted'], False),
+    ('idx_product_store_barcode'               , 'products'              , ['store_id', 'barcode'], False),
+    ('idx_product_store_code'                  , 'products'              , ['store_id', 'short_code'], False),
+    ('ix_products_barcode'                     , 'products'              , ['barcode'], False),
+    ('ix_products_id'                          , 'products'              , ['id'], False),
+    ('ix_products_is_deleted'                  , 'products'              , ['is_deleted'], False),
+    ('ix_products_name'                        , 'products'              , ['name'], False),
+    ('ix_products_short_code'                  , 'products'              , ['short_code'], False),
+    ('ix_products_store_id'                    , 'products'              , ['store_id'], False),
+    ('idx_sale_item_product'                   , 'sale_items'            , ['product_id'], False),
+    ('idx_sale_item_sale'                      , 'sale_items'            , ['sale_id'], False),
+    ('ix_sale_items_id'                        , 'sale_items'            , ['id'], False),
+    ('ix_sale_returns_created_at'              , 'sale_returns'          , ['created_at'], False),
+    ('ix_sale_returns_id'                      , 'sale_returns'          , ['id'], False),
+    ('ix_sale_returns_sale_id'                 , 'sale_returns'          , ['sale_id'], False),
+    ('ix_sale_returns_shift_id'                , 'sale_returns'          , ['shift_id'], False),
+    ('idx_sale_store_date'                     , 'sales'                 , ['store_id', 'created_at'], False),
+    ('idx_sale_store_payment'                  , 'sales'                 , ['store_id', 'payment_method'], False),
+    ('ux_sales_store_client_uid'               , 'sales'                 , ['store_id', 'client_uid'], True),
+    ('ix_sales_client_uid'                     , 'sales'                 , ['client_uid'], False),
+    ('ix_sales_created_at'                     , 'sales'                 , ['created_at'], False),
+    ('ix_sales_id'                             , 'sales'                 , ['id'], False),
+    ('ix_sales_is_cancelled'                   , 'sales'                 , ['is_cancelled'], False),
+    ('ix_sales_receipt_number'                 , 'sales'                 , ['receipt_number'], True),
+    ('ix_sales_shift_id'                       , 'sales'                 , ['shift_id'], False),
+    ('ix_sales_store_id'                       , 'sales'                 , ['store_id'], False),
+    ('ux_sale_store_seq'                       , 'sales'                 , ['store_id', 'receipt_seq'], True),
+    ('idx_adj_product_date'                    , 'stock_adjustments'     , ['product_id', 'created_at'], False),
+    ('idx_adj_store_date'                      , 'stock_adjustments'     , ['store_id', 'created_at'], False),
+    ('ix_stock_adjustments_created_at'         , 'stock_adjustments'     , ['created_at'], False),
+    ('ix_stock_adjustments_id'                 , 'stock_adjustments'     , ['id'], False),
+    ('ix_stock_adjustments_product_id'         , 'stock_adjustments'     , ['product_id'], False),
+    ('ix_stock_adjustments_store_id'           , 'stock_adjustments'     , ['store_id'], False),
+    ('ix_stores_id'                            , 'stores'                , ['id'], False),
+    ('ix_stores_is_active'                     , 'stores'                , ['is_active'], False),
+    ('ix_stores_payment_status'                , 'stores'                , ['payment_status'], False),
+    ('idx_sub_req_status'                      , 'subscription_requests' , ['status', 'created_at'], False),
+    ('ix_subscription_requests_id'             , 'subscription_requests' , ['id'], False),
+    ('ix_subscription_requests_status'         , 'subscription_requests' , ['status'], False),
+    ('idx_supplier_payment_date'               , 'supplier_payments'     , ['supplier_id', 'payment_date'], False),
+    ('ix_supplier_payments_id'                 , 'supplier_payments'     , ['id'], False),
+    ('ix_supplier_payments_payment_date'       , 'supplier_payments'     , ['payment_date'], False),
+    ('ix_supplier_payments_shift_id'           , 'supplier_payments'     , ['shift_id'], False),
+    ('idx_supplier_store_debt'                 , 'suppliers'             , ['store_id', 'current_debt'], False),
+    ('ix_suppliers_id'                         , 'suppliers'             , ['id'], False),
+    ('ix_suppliers_is_active'                  , 'suppliers'             , ['is_active'], False),
+    ('ix_suppliers_name'                       , 'suppliers'             , ['name'], False),
+    ('ix_suppliers_store_id'                   , 'suppliers'             , ['store_id'], False),
+    ('idx_supply_product_date'                 , 'supply_batches'        , ['product_id', 'created_at'], False),
+    ('idx_supply_store_date'                   , 'supply_batches'        , ['store_id', 'created_at'], False),
+    ('idx_supply_store_type'                   , 'supply_batches'        , ['store_id', 'supply_type'], False),
+    ('ix_supply_batches_created_at'            , 'supply_batches'        , ['created_at'], False),
+    ('ix_supply_batches_doc_id'                , 'supply_batches'        , ['doc_id'], False),
+    ('ix_supply_batches_id'                    , 'supply_batches'        , ['id'], False),
+    ('ix_supply_batches_is_paid'               , 'supply_batches'        , ['is_paid'], False),
+    ('ix_supply_batches_store_id'              , 'supply_batches'        , ['store_id'], False),
+    ('ix_supply_doc_items_doc_id'              , 'supply_doc_items'      , ['doc_id'], False),
+    ('ix_supply_doc_items_id'                  , 'supply_doc_items'      , ['id'], False),
+    ('idx_supply_doc_store_date'               , 'supply_docs'           , ['store_id', 'created_at'], False),
+    ('ix_supply_docs_created_at'               , 'supply_docs'           , ['created_at'], False),
+    ('ix_supply_docs_id'                       , 'supply_docs'           , ['id'], False),
+    ('ix_supply_docs_store_id'                 , 'supply_docs'           , ['store_id'], False),
+    ('ix_supply_docs_supplier_id'              , 'supply_docs'           , ['supplier_id'], False),
+    ('ix_tarifs_id'                            , 'tarifs'                , ['id'], False),
+]
+
+
+def upgrade() -> None:
+    for name, table, cols, unique in INDEXES:
+        op.create_index(name, table, cols, unique=unique, if_not_exists=True)
+
+
+def downgrade() -> None:
+    pass    # indekslar 0001 ga tegishli — olib tashlanmaydi

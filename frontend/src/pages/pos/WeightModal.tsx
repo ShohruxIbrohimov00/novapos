@@ -51,7 +51,7 @@ export function WeightModal({ item, onApply, onClose }: {
         <Button onClick={apply} disabled={v <= 0} icon="fa-check">Qo'shish</Button>
       </>}>
       <p className="wm-price">Narxi: {money(item.price)} / {unit}</p>
-      <Tabs label="Kiritish turi" value={mode} onChange={(m) => { setMode(m); setBuf(''); }}
+      <Tabs fill label="Kiritish turi" value={mode} onChange={(m) => { setMode(m); setBuf(''); }}
             items={[{ value: 'qty', label: `Miqdor (${unit})` }, { value: 'sum', label: "Summa (so'm)" }]} />
       <div className="wm-display" aria-live="polite">
         <span className="wm-display__value">{buf || '0'}</span>

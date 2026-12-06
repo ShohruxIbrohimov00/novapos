@@ -1,14 +1,14 @@
 /* ═══════════════════════════════════════════════════════════
    KASSA
-   Telefon (<768): yuqorida qidiruv + tezkor tugmalar, "Savat / Mahsulotlar" almashtirgich,
-                   pastda doim jami va "To'lovga o'tish".
+   Telefon (<768): qidiruv · tezkor tugmalar · "Savat / Mahsulotlar" (+ savat tugmalari) · ro'yxat ·
+                   pastda BITTA qator: [%] [⏸]  Jami  [To'lov]. Har piksel ro'yxat uchun.
    Planshet / kompyuter: chapda mahsulotlar, o'ngda savat.
    ═══════════════════════════════════════════════════════════ */
 .pos { display: flex; flex-direction: column; height: var(--app-h); min-height: 0; background: var(--bg); }
 .pos__left { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .pos__bar {
   display: flex; gap: var(--s2); align-items: center;
-  padding: var(--s3); padding-top: max(var(--s3), env(safe-area-inset-top, 0px));
+  padding: var(--s2) var(--s3); padding-top: max(var(--s2), env(safe-area-inset-top, 0px));
   background: var(--surface); border-bottom: 1px solid var(--border);
 }
 .pos__pending {
@@ -17,13 +17,16 @@
 }
 .pos__products { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s3); }
 
-.pos__switch { display: flex; gap: var(--s2); padding: var(--s2) var(--s3); background: var(--surface); border-bottom: 1px solid var(--border); }
-.pos__switch button {
-  flex: 1; min-height: 40px; border: none; border-radius: var(--r-sm);
-  background: var(--surface2); color: var(--text2); font-weight: 800; font-size: var(--fs-sm);
+/* "Savat / Mahsulotlar" + savat tugmalari (faqat telefon) */
+.pos__switch { display: flex; align-items: center; gap: 6px; padding: 6px var(--s3); background: var(--surface); border-bottom: 1px solid var(--border); }
+.pos__tabs { flex: 1; min-width: 0; display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--surface2); }
+.pos__tabs button {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px;
+  border: none; border-radius: 8px; background: none; color: var(--text2); font-weight: 800; font-size: var(--fs-sm);
 }
-.pos__switch button[aria-selected='true'] { background: var(--primary); color: #fff; }
-.pos__switch-count { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,.25); font-size: var(--fs-xs); }
+.pos__tabs button[aria-selected='true'] { background: var(--surface); color: var(--text); box-shadow: var(--sh-sm); }
+.pos__switch-count { padding: 0 7px; border-radius: 999px; background: var(--border); color: var(--text2); font-size: 11px; line-height: 18px; }
+.pos__tabs button[aria-selected='true'] .pos__switch-count { background: var(--primary); color: #fff; }
 
 /* Telefon: ko'rinish almashtirgich */
 @media (max-width: 767px) {
@@ -31,9 +34,14 @@
   .pos[data-view='cart'] .pos__left { flex: 0 0 auto; }
   .pos[data-view='cart'] .pos-cart { flex: 1; }
   .pos[data-view='products'] .pos__left { flex: 1; }
-  .pos[data-view='products'] .pos-cart__head,
   .pos[data-view='products'] .pos-cart__list { display: none; }
-  .pos-kbd { display: none; }
+  .pos .pos-cart__head { display: none; }      /* tugmalari almashtirgich qatorida (.pos — keyingi asosiy qoidadan ustun) */
+  .pos .pos-kbd { display: none; }
+  .pos .pos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pos[data-view='cart'] .pos-chips { display: none; }       /* tezkor tugmalar — "Mahsulotlar"da */
+  .pos .pos__bar { padding-top: max(6px, env(safe-area-inset-top, 0px)); padding-bottom: 6px; }
+  .pos .pos-search__input { height: 42px; }
+  .pos .pos-search__cam { height: 34px; }
 }
 
 /* Planshet / kompyuter */
@@ -41,23 +49,26 @@
   .pos { flex-direction: row; }
   .pos__left { flex: 1; }
   .pos__switch { display: none; }
+  .pos__bar { padding: var(--s3); }
   .pos__products { padding: var(--s4); }
 }
 
-/* ── Qidiruv ── */
+/* ── Qidiruv (kamera tugmasi maydon ichida) ── */
 .pos-search { position: relative; flex: 1; min-width: 0; }
-.pos-search__box { position: relative; display: flex; align-items: center; gap: var(--s2); }
+.pos-search__box { position: relative; display: flex; align-items: center; }
 .pos-search__icon { position: absolute; left: 14px; color: var(--text3); pointer-events: none; }
 .pos-search__input {
-  flex: 1; min-width: 0; height: 46px; padding: 0 var(--s4) 0 40px;
+  flex: 1; min-width: 0; height: 46px; padding: 0 52px 0 40px;
   background: var(--surface2); border: 2px solid var(--border); border-radius: var(--r-md);
-  outline: none; font-weight: 700;
+  outline: none; font-weight: 700; font-size: 16px;
 }
-.pos-search__input:focus { border-color: var(--primary); background: var(--surface); box-shadow: 0 0 0 4px var(--primary-t); }
+.pos-search__input::-webkit-search-cancel-button { display: none; }
+.pos-search__input:focus { border-color: var(--primary); background: var(--surface); }
 .pos-search__cam {
-  flex-shrink: 0; width: 46px; height: 46px; border: none; border-radius: var(--r-md);
-  background: var(--surface2); color: var(--text2); font-size: 18px;
+  position: absolute; right: 4px; width: 40px; height: 38px; border: none; border-radius: 9px;
+  background: var(--primary-s); color: var(--primary); font-size: 17px; cursor: pointer;
 }
+.pos-search__cam:hover { background: var(--primary); color: #fff; }
 .pos-search__list {
   position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 50;
   list-style: none; margin: 0; padding: var(--s1);
@@ -74,29 +85,58 @@
 .pos-search__meta { font-size: var(--fs-xs); color: var(--text3); font-weight: 700; }
 .pos-search__price { font-weight: 900; color: var(--primary); font-variant-numeric: tabular-nums; }
 
-/* ── Tezkor tugmalar ── */
+/* ── Tezkor tugmalar (kodsiz tovarlar) ── */
 .pos-chips {
-  display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none;
-  padding: var(--s2) var(--s3); background: var(--surface); border-bottom: 1px solid var(--border);
+  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+  padding: 6px var(--s3); background: var(--surface); border-bottom: 1px solid var(--border);
 }
 .pos-chips::-webkit-scrollbar { display: none; }
 .pos-chip {
-  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 var(--s4);
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px;
   border: 1px solid var(--border); border-radius: 999px; background: var(--surface2);
-  font-size: var(--fs-sm); font-weight: 800; color: var(--text);
+  font-size: var(--fs-sm); font-weight: 800; color: var(--text); touch-action: manipulation;
 }
 .pos-chip small { color: var(--text3); font-weight: 700; }
 .pos-chip:active { transform: scale(.96); }
 .pos-chip.is-out { opacity: .4; }
+@media (min-width: 768px) { .pos-chips { padding: var(--s2) var(--s3); } .pos-chip { min-height: 40px; padding: 0 var(--s4); } }
 
 /* ── Mahsulot kartalari ── */
 .pos-group + .pos-group { margin-top: var(--s4); }
 .pos-group__title { font-size: var(--fs-xs); font-weight: 800; color: var(--text3); margin: 0 0 var(--s2) 2px; }
 .pos-grid { display: grid; gap: var(--s2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr)); }
-@media (min-width: 1440px) { .pos-grid { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--s3); } }
+@media (min-width: 768px) {
+  .pos-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s3); }
+  .pos-card { min-height: 104px; padding: var(--s3) var(--s4); }
+  .pos-card__name { font-size: var(--fs-md); }
+  .pos-card__price { font-size: var(--fs-md); }
+}
+@media (min-width: 1200px) {
+  .pos-grid { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+  .pos-card { min-height: 96px; }
+}
+
+/* ── Kategoriya tablari ── */
+.pos-cats {
+  position: sticky; top: calc(-1 * var(--s3)); z-index: 2; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+  margin: calc(-1 * var(--s3)) calc(-1 * var(--s3)) var(--s2); padding: var(--s2) var(--s3); background: var(--bg);
+}
+.pos-cats::-webkit-scrollbar { display: none; }
+.pos-cats button {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px;
+  border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface);
+  font: inherit; font-size: var(--fs-sm); font-weight: 800; color: var(--text2); cursor: pointer;
+}
+.pos-cats button small { font-weight: 700; color: var(--text3); }
+.pos-cats button[aria-selected='true'] { background: var(--primary); border-color: var(--primary); color: #fff; }
+.pos-cats button[aria-selected='true'] small { color: rgba(255, 255, 255, .75); }
+@media (min-width: 768px) {
+  .pos-cats { top: calc(-1 * var(--s4)); margin: calc(-1 * var(--s4)) calc(-1 * var(--s4)) var(--s4); padding: var(--s4) var(--s4) var(--s3); gap: var(--s2); }
+  .pos-cats button { min-height: 44px; padding: 0 var(--s4); }
+}
 .pos-card {
-  position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: var(--s2);
-  min-height: 84px; padding: var(--s3); text-align: left;
+  position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
+  min-height: 72px; padding: 10px 12px; text-align: left;
   background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--r-md);
   transition: border-color .12s, transform .1s; touch-action: manipulation;
 }
@@ -106,7 +146,7 @@
 .pos-card.is-out { opacity: .4; }
 .pos-card__name {
   font-size: var(--fs-sm); font-weight: 800; line-height: 1.25; color: var(--text);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-right: 24px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-right: 28px;
 }
 .pos-card__foot { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s1); }
 .pos-card__price { font-weight: 900; color: var(--primary); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
@@ -121,40 +161,113 @@
 /* ── Savat ── */
 .pos-cart { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-top: 1px solid var(--border); }
 @media (min-width: 768px) {
-  .pos-cart { width: clamp(290px, 32vw, 420px); flex-shrink: 0; border-top: none; border-left: 1px solid var(--border); }
+  .pos-cart { width: clamp(300px, 34vw, 400px); flex-shrink: 0; border-top: none; border-left: 1px solid var(--border); }
 }
+@media (min-width: 1200px) { .pos-cart { width: clamp(380px, 30vw, 460px); } }
 .pos-cart__head { display: flex; align-items: center; gap: var(--s2); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--border); }
-.pos-cart__head h2 { font-size: var(--fs-lg); font-weight: 900; flex: 1; }
-.pos-cart__clear { width: 36px; height: 36px; border: none; border-radius: var(--r-sm); background: var(--danger-s); color: var(--danger); }
-.pos-cart__list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s2) var(--s3); }
-.pos-cart__list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
-.pos-cart__foot { flex-shrink: 0; padding: var(--s3) var(--s4) var(--s4); border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: var(--s3); }
-.pos-cart__total { display: flex; align-items: baseline; justify-content: space-between; }
-.pos-cart__total span { font-size: var(--fs-sm); font-weight: 700; color: var(--text2); }
-.pos-cart__total b { font-size: var(--fs-2xl); font-weight: 900; font-variant-numeric: tabular-nums; }
-.pos-kbd { margin-left: 6px; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,.22); font: 700 11px var(--font); }
-
-.pos-line { padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
-.pos-line.is-pending { border: 2px dashed var(--warning); }
-.pos-line__top { display: flex; align-items: flex-start; gap: var(--s2); }
-.pos-line__name { flex: 1; font-weight: 800; font-size: var(--fs-sm); line-height: 1.3; }
-.pos-line__del { width: 30px; height: 30px; flex-shrink: 0; border: none; border-radius: 8px; background: transparent; color: var(--text3); }
-.pos-line__del:hover { background: var(--danger-s); color: var(--danger); }
-.pos-line__bottom { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s2); }
-.pos-line__unit { font-size: var(--fs-xs); color: var(--text3); font-weight: 700; }
-.pos-line__sum { margin-left: auto; font-weight: 900; color: var(--primary); font-variant-numeric: tabular-nums; }
-.pos-line__warn { margin-top: 6px; font-size: var(--fs-xs); font-weight: 700; color: var(--warning); }
-.pos-line__weight {
-  min-height: 38px; padding: 0 var(--s3); border: 1.5px solid var(--primary); border-radius: var(--r-sm);
-  background: var(--primary-s); color: var(--primary); font-weight: 800; font-size: var(--fs-sm);
+.pos-cart__head h2 { font-size: var(--fs-lg); font-weight: 900; }
+.pos-cart__count { flex: 1; font-size: var(--fs-xs); font-weight: 700; color: var(--text3); }
+.pos-cart__head h2:only-child, .pos-cart__head h2 + .pos-ctools { margin-left: auto; }
+.pos-ctools { display: inline-flex; gap: 6px; margin-left: auto; }
+.pos-ctools__btn {
+  width: 36px; height: 36px; border: none; border-radius: var(--r-sm); background: var(--surface2); color: var(--text2); cursor: pointer;
 }
-.pos-line.is-pending .pos-line__weight { border-color: var(--warning); background: var(--warning-s); color: var(--warning); }
-.pos-qty { display: flex; align-items: center; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
-.pos-qty button { width: 38px; height: 38px; border: none; background: var(--surface2); font-size: 18px; font-weight: 900; color: var(--text2); }
+.pos-ctools__btn--del { background: var(--danger-s); color: var(--danger); }
+.pos-ctools__held {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border: none; border-radius: var(--r-sm);
+  background: var(--warning-s); color: var(--warning); font: inherit; font-weight: 900; cursor: pointer;
+}
+.pos-cart__list { flex: 1; min-height: 0; overflow-y: auto; }
+.pos-cart__list ul { list-style: none; margin: 0; padding: 0; }
+
+/* Savat qatori — BITTA qator: [nom / narx] [− son +] [summa] — kichik telefonda ham ko'p qator sig'adi */
+.pos-line {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px;
+  min-height: 52px; padding: 4px 12px 4px 4px; border-bottom: 1px solid var(--border);
+}
+.pos-line.is-pending { background: var(--warning-s); }
+.pos-line__main { min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; }
+.pos-line__name { font-weight: 800; font-size: 14px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pos-line__meta { font-size: 12px; font-weight: 600; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.pos-line__meta em { font-style: normal; color: var(--success); font-weight: 800; }
+.pos-line__meta strong { color: var(--warning); font-weight: 800; }
+.pos-line__sum {
+  min-width: 64px; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15;
+  font-weight: 900; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.pos-line__sum s { font-size: 11px; font-weight: 600; color: var(--text3); }
+.pos-qty { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.pos-qty button {
+  width: 32px; height: 34px; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+  border: none; background: var(--surface2); font-size: 13px; line-height: 1; color: var(--text2);
+  touch-action: manipulation; cursor: pointer;
+}
+.pos-qty button.is-del { font-size: 12px; color: var(--text3); }
+.pos-qty button.is-del:hover, .pos-qty button.is-del:active { color: var(--danger); background: var(--danger-s); }
 .pos-qty input {
-  width: 46px; height: 38px; border: none; outline: none; text-align: center; background: var(--surface);
+  width: 34px; height: 34px; border: none; outline: none; text-align: center; background: var(--surface); padding: 0;
   font-weight: 900; font-size: 16px; font-variant-numeric: tabular-nums;
 }
+.pos-line__wgt { display: inline-flex; align-items: center; gap: 2px; }
+.pos-line__weight {
+  height: 34px; padding: 0 10px; border: 1.5px solid var(--primary); border-radius: 10px;
+  background: var(--primary-s); color: var(--primary); font-weight: 800; font-size: 13px; white-space: nowrap; cursor: pointer;
+}
+.pos-line.is-pending .pos-line__weight { border-color: var(--warning); background: var(--surface); color: var(--warning); }
+.pos-line__x { width: 30px; height: 34px; border: none; border-radius: 8px; background: none; color: var(--text3); cursor: pointer; }
+.pos-line__x:hover { color: var(--danger); background: var(--danger-s); }
+@media (min-width: 1200px) {
+  .pos-line { min-height: 58px; }
+  .pos-line__name { font-size: 15px; }
+  .pos-qty button, .pos-qty input { height: 38px; }
+  .pos-qty button { width: 36px; } .pos-qty input { width: 40px; }
+}
+
+/* Pastki qism: Jami 113 000 [%]   [To'lov] */
+.pos-cart__foot {
+  flex-shrink: 0; display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px; border-top: 1px solid var(--border); background: var(--surface);
+}
+.pos-pay__total { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.1; }
+.pos-pay__label { font-size: 12px; font-weight: 700; color: var(--text3); white-space: nowrap; }
+.pos-pay__label s { font-weight: 600; }
+.pos-pay__row { display: flex; align-items: center; gap: 8px; }
+.pos-pay__row b { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: -0.02em; }
+.pos-pay__disc {
+  width: 34px; height: 34px; flex-shrink: 0; border: 1px dashed var(--border2); border-radius: 50%;
+  background: none; color: var(--text3); font-size: 13px; cursor: pointer;
+}
+.pos-pay__disc:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+.pos-pay__disc:disabled { opacity: .4; cursor: default; }
+.pos-pay__disc.is-on { border: none; background: var(--primary); color: #fff; }
+.pos-pay__btn { flex-shrink: 0; min-width: 120px; }
+.pos-kbd { margin-left: 6px; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,.22); font: 700 11px var(--font); }
+@media (min-width: 768px) {
+  .pos-cart__foot { padding: 12px 16px 16px; }
+  .pos-pay__row b { font-size: 28px; }
+  .pos-pay__btn { min-width: 150px; }
+}
+
+/* Chegirma oynasi */
+.pos-disc { display: flex; flex-direction: column; gap: var(--s3); margin-top: var(--s4); }
+.pos-disc__sum { margin: 0; display: flex; flex-direction: column; gap: 4px; padding: var(--s3); border-radius: var(--r-md); background: var(--surface2); }
+.pos-disc__sum > div { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.pos-disc__sum dt { color: var(--text2); }
+.pos-disc__sum dd { margin: 0; font-weight: 800; }
+.pos-disc__sum .is-minus { color: var(--success); }
+.pos-disc__sum .is-total dd { font-size: var(--fs-lg); font-weight: 900; color: var(--primary); }
+/* Kechiktirilgan cheklar */
+.pos-held { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.pos-held li { display: flex; align-items: center; gap: var(--s2); }
+.pos-held__open {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s3); padding: var(--s3); text-align: left;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
+}
+.pos-held__open:hover { border-color: var(--primary); }
+.pos-held__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pos-held__main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pos-held__main small { color: var(--text2); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pos-held__sum { font-weight: 900; color: var(--primary); font-variant-numeric: tabular-nums; }
 
 /* ── Raqam tugmalari ── */
 .numpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); }
@@ -185,8 +298,8 @@
 .co-pay__input { display: flex; flex-direction: column; gap: var(--s3); }
 .co-quick { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .co-quick button {
-  min-height: 40px; padding: 0 var(--s3); border: 1px solid var(--border); border-radius: var(--r-sm);
-  background: var(--surface2); font-weight: 800; font-size: var(--fs-sm); font-variant-numeric: tabular-nums;
+  min-height: 40px; padding: 0 var(--s3); border: 1px solid var(--border2); border-radius: var(--r-sm);
+  background: var(--surface3); color: var(--text); font-weight: 800; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; cursor: pointer;
 }
 .co-change { display: flex; align-items: baseline; justify-content: space-between; padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--success-s); }
 .co-change span { font-weight: 800; color: var(--success); }
@@ -219,6 +332,8 @@
 .rc-paper__items { list-style: none; margin: 0; padding: 0; }
 .rc-paper__items li { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s2) 0; border-bottom: 1px dashed var(--border); }
 .rc-paper__items small { display: block; color: var(--text3); font-size: var(--fs-xs); }
+.rc-paper__items b { display: flex; flex-direction: column; align-items: flex-end; }
+.rc-old { font-size: var(--fs-xs); font-weight: 600; color: var(--text3); }
 .rc-paper__items b { font-variant-numeric: tabular-nums; }
 .rc-paper__sum { margin: var(--s3) 0 0; display: flex; flex-direction: column; gap: 4px; }
 .rc-paper__sum div { display: flex; justify-content: space-between; }
@@ -229,4 +344,98 @@
 .rc-paper__sum .is-debt dd { color: var(--danger); }
 .rc-paper__foot { margin-top: var(--s3); text-align: center; font-size: var(--fs-xs); color: var(--text3); }
 
-.cam-reader { width: 100%; min-height: 260px; border-radius: var(--r-md); overflow: hidden; background: #000; }
+
+/* Kamera ochiq: telefonda panel ekran tepasida — kassa uning ostidan boshlanadi */
+.pos__left { position: relative; }
+@media (max-width: 767px) {
+  .pos[data-cam='on'] { padding-top: calc(160px + env(safe-area-inset-top, 0px)); }
+  .pos[data-cam='on'] .pos__bar, .pos[data-cam='on'] .pos-chips { display: none; }
+}
+
+/* Telefon: savat tugmalari ixchamroq (360 px ekranga sig'sin) */
+@media (max-width: 767px) {
+  .pos__switch .pos-ctools { gap: 4px; }
+  .pos__switch .pos-ctools__btn { width: 34px; height: 34px; }
+  .pos__switch .pos-ctools__held { height: 34px; padding: 0 8px; }
+  .pos__tabs button { padding: 0 6px; white-space: nowrap; }
+}
+
+/* To'lov: yaxlitlash (85 500 → 85 000 / 86 000) */
+.co-total__old { margin-left: 8px; font-weight: 600; opacity: .6; }
+.co-round { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.co-round > span { font-size: var(--fs-sm); font-weight: 700; color: var(--text2); margin-right: 2px; }
+.co-round button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; line-height: 1; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--surface2); font: inherit; font-weight: 800; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.co-round button small { font-weight: 700; color: var(--text3); }
+.co-round button[aria-pressed='true'] { background: var(--primary); border-color: var(--primary); color: #fff; }
+.co-round button[aria-pressed='true'] small { color: rgba(255, 255, 255, .8); }
+.co-change { gap: var(--s2); }
+.co-change__keep {
+  margin-left: auto; min-height: 32px; padding: 0 10px; border: 1px solid currentColor; border-radius: 8px;
+  background: none; color: var(--success); font: inherit; font-size: var(--fs-sm); font-weight: 800; cursor: pointer;
+}
+
+/* ── Savatda bor: soni (ko'k doiracha) va ko'k chegara; bosilganda doiracha "sakraydi" ── */
+.pos-card.is-in { border-color: var(--primary); background: var(--primary-s); }
+.pos-incart {
+  position: absolute; top: -7px; left: -7px; z-index: 1; min-width: 24px; height: 24px; padding: 0 6px;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 999px;
+  background: var(--primary); color: #fff; font-size: 12px; font-weight: 900; box-shadow: 0 0 0 2px var(--surface);
+  animation: pos-pop .35s ease-out;
+}
+.pos-chip { position: relative; }
+.pos-chip.is-in { border-color: var(--primary); background: var(--primary-s); }
+.pos-chip .pos-incart { position: static; min-width: 20px; height: 20px; font-size: 11px; box-shadow: none; }
+@keyframes pos-pop { 0% { transform: scale(.4); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+.pos-grid { padding-top: 6px; }
+/* "✓ Non · savatda 2" — pastda bir soniya */
+.pos-added {
+  position: absolute; left: 50%; bottom: 12px; z-index: 30; transform: translateX(-50%);
+  max-width: calc(100% - 24px); display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px;
+  background: var(--text); color: var(--surface); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: var(--sh-lg); pointer-events: none; animation: pos-added 1.6s ease-out forwards;
+}
+.pos-added b { overflow: hidden; text-overflow: ellipsis; }
+.pos-added i { color: #4ade80; }
+@keyframes pos-added { 0% { opacity: 0; transform: translate(-50%, 8px); } 12%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
+/* Telefonda "Savat" ko'rinishida — kerak emas (qator savatning o'zida ko'rinadi) */
+@media (max-width: 767px) { .pos[data-view='cart'] .pos-added { display: none; } }
+@media (prefers-reduced-motion: reduce) { .pos-incart, .pos-added { animation: none; } }
+/* Qaytim qutisi: "Qaytim bermaslik" — alohida qatorda (kichik ekranda siqilmasin) */
+.co-change { flex-wrap: wrap; }
+.co-change b { white-space: nowrap; margin-left: auto; }
+.co-change__keep { order: 3; flex-basis: 100%; margin: 4px 0 0; min-height: 40px; }
+
+/* To'lov turi — ixcham ikonka tugmalar */
+.co-methods { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.co-methods button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 56px; padding: 6px 2px;
+  border: 1.5px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text2);
+  font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; touch-action: manipulation;
+}
+.co-methods button i { font-size: 18px; }
+.co-methods button[aria-pressed='true'] { border-color: var(--primary); background: var(--primary-s); color: var(--primary); }
+.co-methods span { white-space: nowrap; }
+
+/* Qidiruv: fokusda faqat o'z chegarasi (umumiy :focus-visible chizig'i ikkinchi chegara bo'lib qolmasin) */
+.pos-search__input:focus-visible { outline: none; }
+.pos-qty input:focus-visible { outline: none; background: var(--primary-s); }
+
+/* To'lov oynasi — usul almashganda balandlik sakramasin (telefonda o'zgarmas, kompyuterda eng kam balandlik) */
+@media (max-width: 767px) { .ui-modal.co-sheet { height: min(92dvh, 720px); } }
+@media (min-width: 768px) { .ui-modal.co-sheet { min-height: min(88dvh, 600px); } }
+.ui-modal.co-sheet .ui-modal__body { flex: 1; }
+/* Yaxlitlangan jami: hisob va to'lanadigan summa — ikkalasi ko'rinadi */
+.co-total.is-rounded { flex-direction: column; align-items: stretch; gap: 2px; }
+.co-total__row { display: flex; justify-content: space-between; align-items: baseline; font-variant-numeric: tabular-nums; }
+.co-total__row span:last-child { font-weight: 800; color: var(--primary); }
+.co-total__row--pay b { font-size: var(--fs-2xl); font-weight: 900; color: var(--primary); }
+.co-total.is-rounded small { align-self: flex-end; font-size: var(--fs-xs); font-weight: 800; color: var(--text2); }
+/* Kichik ekran: yaxlitlangan jami va yaxlitlash tugmalari bir qatordan */
+.co-total__row--pay b { font-size: var(--fs-xl); white-space: nowrap; }
+@media (min-width: 768px) { .co-total__row--pay b { font-size: var(--fs-2xl); } }
+.co-round { flex-wrap: nowrap; }
+.co-round button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 8px; white-space: nowrap; }
+.co-round > span { flex-shrink: 0; font-size: var(--fs-xs); }

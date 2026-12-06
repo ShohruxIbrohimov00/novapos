@@ -11,12 +11,19 @@ export interface Dashboard {
   expenses: number;
   supplier_debt: number;
   customer_debt: number;
+  /** Ombor zarari: kamomad − ortiqcha (tannarxda) */
+  stock_loss?: number;
   net_profit: number;
 }
 
 export interface TopProduct { name: string; quantity: number; total_amount: number; total_profit: number }
 
-export interface Expense { id: number; amount: number; category: string; notes: string | null; created_at: string | null }
+export interface Expense {
+  id: number; amount: number; category: string; notes: string | null; created_at: string | null;
+  payment_method?: 'naqd' | 'plastik';
+  /** Kassadan (smena naqdidan) to'langan */
+  from_cash?: boolean;
+}
 
 export interface Supplier {
   id: number;
@@ -31,7 +38,7 @@ export interface Supplier {
 
 export interface SupplierHistoryRow {
   id: number;
-  type: 'payment' | 'supply';
+  type: 'payment' | 'supply' | 'return';
   amount: number;
   date: string;
   note: string;
