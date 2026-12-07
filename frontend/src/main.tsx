@@ -8,6 +8,7 @@ import { startInstallCapture } from './lib/install';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/components.css';
+import './styles/landscape.css';
 
 // Interfeys tili (o'zbekcha / ruscha) — ekrandagi matnlar tanlangan tilda ko'rsatiladi
 startI18n();

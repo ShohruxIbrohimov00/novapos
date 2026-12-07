@@ -1,16 +1,22 @@
 /* ═══ Kamera skaneri — ingichka tasma ═══
-   Telefon: ekran tepasida ~160 px (shtrix-kod keng — keng past ramka yetadi), ostida savat to'liq ko'rinadi.
-   Kompyuter/planshet: mahsulotlar ustida kichik oyna. */
+   Telefon (tik):     kassaning eng tepasida, butun kenglikda ~160 px, oddiy oqimda (position:fixed emas —
+                      iOS'da fixed panel klaviaturadan keyin siljib, tugmalari bosilmay qolardi).
+   Telefon (yotiq):   tepada markazda, ixcham oyna — kassa ko'rinib turadi.
+   Planshet/kompyuter: mahsulotlar ustida, pastki chap burchakda kichik oyna. */
 .cam {
-  position: fixed; z-index: 60; left: 0; right: 0; top: 0;
+  position: relative; z-index: 60; flex: none; width: 100%;
   height: calc(160px + var(--safe-top)); padding-top: var(--safe-top);
-  background: #000;
+  background: #000; overflow: hidden;
 }
-@media (min-width: 768px) {
-  .cam { position: absolute; top: auto; right: auto; left: var(--s4); bottom: var(--s4); width: 360px; height: 200px; padding: 0; border-radius: 14px; overflow: hidden; box-shadow: var(--sh-lg); }
+@media (min-width: 768px), (min-width: 560px) and (max-height: 500px) {
+  .cam { position: absolute; top: auto; right: auto; left: var(--s4); bottom: var(--s4); width: 360px; height: 200px; padding: 0; border-radius: 14px; box-shadow: var(--sh-lg); }
+}
+/* Yotiq telefon: tepada, markazda (ekran kengligining yarmicha, past) */
+@media (orientation: landscape) and (max-height: 500px) {
+  .cam { top: 6px; bottom: auto; left: 0; right: 0; margin: 0 auto; width: min(420px, 52%); height: min(150px, 40%); border-radius: 12px; }
 }
 .cam__view { position: relative; width: 100%; height: 100%; overflow: hidden; touch-action: manipulation; }
-.cam__video, .cam__h5 { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cam__video, .cam__h5 { position: absolute !important; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .cam__video { object-fit: cover; }
 .cam__h5 video { width: 100% !important; height: 100% !important; object-fit: cover; display: block; }
 /* Kutubxonaning o'z ramkasi, soyasi va tugmalari — ko'rsatilmaydi (o'zimizning ramka bor) */
@@ -32,12 +38,12 @@
   background: rgba(239, 68, 68, .9); box-shadow: 0 0 6px #ef4444;
 }
 
-.cam__tools { position: absolute; top: calc(var(--safe-top) + 6px); right: 6px; display: flex; gap: 6px; z-index: 2; }
-@media (min-width: 768px) { .cam__tools { top: 6px; } }
+.cam__tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 8px; z-index: 5; }
 .cam__btn {
-  width: 36px; height: 36px; border: none; border-radius: 50%; background: rgba(0, 0, 0, .5); color: #fff;
-  font: 800 12px/1 var(--font); cursor: pointer;
+  width: 40px; height: 40px; border: none; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff;
+  font: 800 13px/1 var(--font); cursor: pointer; touch-action: manipulation; pointer-events: auto;
 }
+.cam__btn:active { transform: scale(.92); }
 .cam__btn.is-on { background: #facc15; color: #111; }
 
 .cam__status {
@@ -58,7 +64,10 @@
 @media (prefers-reduced-motion: reduce) { .cam__frame.is-ok, .cam__frame.is-bad { animation-duration: .01s; } }
 
 /* Kassadan boshqa joylar: body'da, hamma narsadan ustun (pastki menyu 1000, modal 9000, ro'yxat 9500) */
-.cam.cam--float { z-index: 9600; }
-@media (min-width: 768px) {
-  .cam.cam--float { position: fixed; left: auto; right: 16px; bottom: 16px; top: auto; }
+.cam.cam--float { position: fixed; top: 0; left: 0; right: 0; z-index: 9600; }
+@media (min-width: 768px), (min-width: 560px) and (max-height: 500px) {
+  .cam.cam--float { left: auto; right: 16px; bottom: 16px; top: auto; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .cam.cam--float { top: 6px; bottom: auto; left: 0; right: 0; margin: 0 auto; width: min(420px, 52vw); height: min(150px, 40vh); }
 }

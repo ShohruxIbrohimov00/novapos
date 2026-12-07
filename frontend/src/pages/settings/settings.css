@@ -9,7 +9,7 @@
 .st-qz .ui-field { width: 100%; }
 
 .st-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); min-width: 0; scroll-margin-top: var(--s4); }
-@media (min-width: 768px) { .st-card { padding: var(--s5); } }
+@media (min-width: 768px), (min-width: 560px) and (max-height: 500px) { .st-card { padding: var(--s5); } }
 .st-card__title { margin: 0; display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-md); font-weight: 900; flex-wrap: wrap; }
 .st-card__title > i { color: var(--primary); width: 20px; }
 .st-card__act { margin-left: auto; }
@@ -128,7 +128,7 @@
   .st-split .st-menu { position: sticky; top: 0; }
   .st-split .st-detail { max-width: 720px; }
 }
-@media (min-width: 768px) and (max-width: 1199px) { .st-menu, .st-detail { max-width: 720px; width: 100%; margin: 0 auto; } }
+@media (min-width: 768px) and (max-width: 1199px), (min-width: 560px) and (max-height: 500px) { .st-menu, .st-detail { max-width: 720px; width: 100%; margin: 0 auto; } }
 .st-lang { flex: none; width: auto; }
 .st-lang > button { min-width: 52px; font-weight: 800; }
 .st-lang { height: 40px; }

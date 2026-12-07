@@ -16,6 +16,7 @@ import { HeldModal } from './HeldModal';
 import { useCart } from './useCart';
 import { useProducts } from '@/lib/useProducts';
 import { useScanner } from '@/lib/useScanner';
+import { hasKeyboard } from '@/lib/device';
 import { findScaleProduct, parseScaleBarcode, scaleQuantity } from '@/lib/scale';
 import type { ShiftReport } from '@/lib/shift';
 import { ShiftModal } from '@/components/shift/ShiftModal';
@@ -51,15 +52,19 @@ export function PosPage() {
   // ── Kassa smenasi. undefined — hali yuklanmadi (yoki oflayn), null — ochiq smena yo'q
   const [shift, setShift] = useState<ShiftReport | null | undefined>(undefined);
   const [shiftModal, setShiftModal] = useState(false);
-  const loadShift = useCallback(async (promptIfClosed = false) => {
+  const loadShift = useCallback(async (promptIfClosed = false): Promise<boolean> => {
     try {
       const s = await api<ShiftReport | null>('/api/shifts/current');
       setShift(s);
       if (promptIfClosed && !s) setShiftModal(true);      // kassaga kirganda smena yopiq — ochishni taklif qilish
-    } catch { /* oflayn — smena keyin yuklanadi */ }
+      return true;
+    } catch { return false; /* oflayn — smena keyin yuklanadi */ }
   }, []);
   useEffect(() => { loadShift(true); }, [loadShift]);
-  const openShiftModal = async () => { await loadShift(); setShiftModal(true); };
+  const openShiftModal = async () => {
+    if (await loadShift()) setShiftModal(true);
+    else toast.show("Smenani ko'rish uchun internet kerak", 'warning');
+  };
 
   // ── Avvalgi versiyadan qolgan qator chegirmalari (endi faqat chekka chegirma) — bir marta tozalash
   useEffect(() => {
@@ -215,16 +220,16 @@ export function PosPage() {
 
   return (
     <div className="pos" data-view={view} data-cam={camera ? 'on' : undefined}>
+      <CameraScanner inline open={camera} onClose={closeCamera} onScan={byCode} />
       <div className="pos__left">
         <div className="pos__bar">
           <ProductSearch ref={search} products={products} onPick={pick} onCode={byCode} onCamera={() => { setCamera(true); setView('cart'); }} />
-          {shift !== undefined && (
-            <button type="button" className={`sh-chip ${shift ? 'is-open' : 'is-closed'}`} onClick={openShiftModal}
-                    title={shift ? 'Kassa smenasi: hisobot, pul kiritish/olish, yopish' : 'Smena ochilmagan — bosib oching'}>
-              <i className="fa-solid fa-cash-register" aria-hidden="true" />
-              <span className="sh-chip__label">{shift ? `Smena ${shift.opened_at.slice(11, 16)}` : 'Smena yopiq'}</span>
-            </button>
-          )}
+          {/* Smena tugmasi darhol ko'rinadi (yuklanayotganda — oddiy rangda), keyin rangi o'zgaradi: joy sakramaydi */}
+          <button type="button" className={`sh-chip ${shift === undefined ? '' : shift ? 'is-open' : 'is-closed'}`} onClick={openShiftModal}
+                  title={shift === undefined ? 'Kassa smenasi' : shift ? 'Kassa smenasi: hisobot, pul kiritish/olish, yopish' : 'Smena ochilmagan — bosib oching'}>
+            <i className="fa-solid fa-cash-register" aria-hidden="true" />
+            <span className="sh-chip__label">{shift === undefined ? 'Smena' : shift ? `Smena ${shift.opened_at.slice(11, 16)}` : 'Smena yopiq'}</span>
+          </button>
           {pending > 0 && (
             <button type="button" className="pos__pending" onClick={flushOffline} title="Yuborilmagan oflayn sotuvlar — bosib yuborish">
               <i className="fa-solid fa-cloud-arrow-up" aria-hidden="true" /> {pending}
@@ -254,7 +259,6 @@ export function PosPage() {
             <i className="fa-solid fa-circle-check" aria-hidden="true" /> <b>{added.name}</b> · savatda {added.qty}
           </div>
         )}
-        <CameraScanner inline open={camera} onClose={closeCamera} onScan={byCode} />
       </div>
 
       <CartPanel items={cart.items} subtotal={cart.subtotal} cartDiscount={cart.cartDiscount} total={cart.total}
@@ -275,7 +279,7 @@ export function PosPage() {
         setWeightId(null);
       }} onApply={(id, mode, v) => { if (mode === 'qty') cart.setQty(id, v); else cart.setTotal(id, v); setWeightId(null); }} />
       <CheckoutModal open={checkoutOpen} total={cart.total} busy={busy} onClose={() => setCheckoutOpen(false)} onSubmit={finish} />
-      <ReceiptModal receipt={receipt} onClose={() => { setReceipt(null); if (window.innerWidth >= 768) search.current?.focus(); }} />
+      <ReceiptModal receipt={receipt} onClose={() => { setReceipt(null); if (hasKeyboard()) search.current?.focus(); }} />
       <ShiftModal open={shiftModal} shift={shift ?? null} onClose={() => setShiftModal(false)} onChanged={setShift} />
     </div>
   );

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { PHONE_MQ } from '@/lib/useBreakpoint';
 import { createPortal } from 'react-dom';
 
 export interface SelectOption<T> {
@@ -37,7 +38,7 @@ export interface SelectProps<T> {
   triggerDot?: boolean;
 }
 
-const MOBILE = '(max-width: 767px)';
+const MOBILE = PHONE_MQ;
 
 /** O'zbekcha qidiruv: katta-kichik harf va turli apostroflar (o', oʻ, o’) farq qilmasin */
 function norm(s: string): string {

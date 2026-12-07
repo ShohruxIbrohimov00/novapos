@@ -3,7 +3,13 @@ import { useSyncExternalStore } from 'react';
 /** Ekran turi — styles/tokens.css dagi chegaralar bilan bir xil */
 export type Breakpoint = 'phone' | 'tablet' | 'desktop';
 
-const TABLET = '(min-width: 768px)';
+/** Planshet ko'rinishi: 768+ keng ekran YOKI yotqizilgan telefon (past, lekin 560+ keng) */
+export const TABLET_MQ = '(min-width: 768px), (min-width: 560px) and (max-height: 500px)';
+/** Telefon (tik holat) — TABLET_MQ ning teskarisi */
+export const PHONE_MQ = '(max-width: 559px), (max-width: 767px) and (min-height: 501px)';
+/** Yotqizilgan telefon: past ekran — hamma narsa ixchamroq */
+export const PHONE_LANDSCAPE_MQ = '(orientation: landscape) and (max-height: 500px)';
+const TABLET = TABLET_MQ;
 const DESKTOP = '(min-width: 1200px)';
 
 function current(): Breakpoint {

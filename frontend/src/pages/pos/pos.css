@@ -29,7 +29,7 @@
 .pos__tabs button[aria-selected='true'] .pos__switch-count { background: var(--primary); color: #fff; }
 
 /* Telefon: ko'rinish almashtirgich */
-@media (max-width: 767px) {
+@media (max-width: 559px), (max-width: 767px) and (min-height: 501px) {
   .pos[data-view='cart'] .pos__products { display: none; }
   .pos[data-view='cart'] .pos__left { flex: 0 0 auto; }
   .pos[data-view='cart'] .pos-cart { flex: 1; }
@@ -41,11 +41,12 @@
   .pos[data-view='cart'] .pos-chips { display: none; }       /* tezkor tugmalar — "Mahsulotlar"da */
   .pos .pos__bar { padding-top: max(6px, var(--safe-top)); padding-bottom: 6px; }
   .pos .pos-search__input { height: 42px; }
-  .pos .pos-search__cam { height: 34px; }
+  .pos .pos-search__cam { width: 42px; height: 42px; }
+  .pos .sh-chip { height: 42px; padding: 0 12px; }
 }
 
 /* Planshet / kompyuter */
-@media (min-width: 768px) {
+@media (min-width: 768px), (min-width: 560px) and (max-height: 500px) {
   .pos { flex-direction: row; }
   .pos__left { flex: 1; }
   .pos__switch { display: none; }
@@ -53,20 +54,20 @@
   .pos__products { padding: var(--s4); }
 }
 
-/* ── Qidiruv (kamera tugmasi maydon ichida) ── */
+/* ── Qidiruv; kamera tugmasi — maydon yonida, alohida ── */
 .pos-search { position: relative; flex: 1; min-width: 0; }
-.pos-search__box { position: relative; display: flex; align-items: center; }
+.pos-search__box { position: relative; display: flex; align-items: center; gap: var(--s2); }
 .pos-search__icon { position: absolute; left: 14px; color: var(--text3); pointer-events: none; }
 .pos-search__input {
-  flex: 1; min-width: 0; height: 46px; padding: 0 52px 0 40px;
+  flex: 1; min-width: 0; height: 46px; padding: 0 14px 0 40px;
   background: var(--surface2); border: 2px solid var(--border); border-radius: var(--r-md);
   outline: none; font-weight: 700; font-size: 16px;
 }
 .pos-search__input::-webkit-search-cancel-button { display: none; }
 .pos-search__input:focus { border-color: var(--primary); background: var(--surface); }
 .pos-search__cam {
-  position: absolute; right: 4px; width: 40px; height: 38px; border: none; border-radius: 9px;
-  background: var(--primary-s); color: var(--primary); font-size: 17px; cursor: pointer;
+  flex: none; width: 46px; height: 46px; border: none; border-radius: var(--r-md);
+  background: var(--primary-s); color: var(--primary); font-size: 18px; cursor: pointer; touch-action: manipulation;
 }
 .pos-search__cam:hover { background: var(--primary); color: #fff; }
 .pos-search__list {
@@ -99,13 +100,13 @@
 .pos-chip small { color: var(--text3); font-weight: 700; }
 .pos-chip:active { transform: scale(.96); }
 .pos-chip.is-out { opacity: .4; }
-@media (min-width: 768px) { .pos-chips { padding: var(--s2) var(--s3); } .pos-chip { min-height: 40px; padding: 0 var(--s4); } }
+@media (min-width: 768px), (min-width: 560px) and (max-height: 500px) { .pos-chips { padding: var(--s2) var(--s3); } .pos-chip { min-height: 40px; padding: 0 var(--s4); } }
 
 /* ── Mahsulot kartalari ── */
 .pos-group + .pos-group { margin-top: var(--s4); }
 .pos-group__title { font-size: var(--fs-xs); font-weight: 800; color: var(--text3); margin: 0 0 var(--s2) 2px; }
 .pos-grid { display: grid; gap: var(--s2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr)); }
-@media (min-width: 768px) {
+@media (min-width: 768px), (min-width: 560px) and (max-height: 500px) {
   .pos-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s3); }
   .pos-card { min-height: 104px; padding: var(--s3) var(--s4); }
   .pos-card__name { font-size: var(--fs-md); }
@@ -130,7 +131,7 @@
 .pos-cats button small { font-weight: 700; color: var(--text3); }
 .pos-cats button[aria-selected='true'] { background: var(--primary); border-color: var(--primary); color: #fff; }
 .pos-cats button[aria-selected='true'] small { color: rgba(255, 255, 255, .75); }
-@media (min-width: 768px) {
+@media (min-width: 768px), (min-width: 560px) and (max-height: 500px) {
   .pos-cats { top: calc(-1 * var(--s4)); margin: calc(-1 * var(--s4)) calc(-1 * var(--s4)) var(--s4); padding: var(--s4) var(--s4) var(--s3); gap: var(--s2); }
   .pos-cats button { min-height: 44px; padding: 0 var(--s4); }
 }
@@ -160,7 +161,7 @@
 
 /* ── Savat ── */
 .pos-cart { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-top: 1px solid var(--border); }
-@media (min-width: 768px) {
+@media (min-width: 768px), (min-width: 560px) and (max-height: 500px) {
   .pos-cart { width: clamp(300px, 34vw, 400px); flex-shrink: 0; border-top: none; border-left: 1px solid var(--border); }
 }
 @media (min-width: 1200px) { .pos-cart { width: clamp(380px, 30vw, 460px); } }
@@ -242,7 +243,7 @@
 .pos-pay__disc.is-on { border: none; background: var(--primary); color: #fff; }
 .pos-pay__btn { flex-shrink: 0; min-width: 120px; }
 .pos-kbd { margin-left: 6px; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,.22); font: 700 11px var(--font); }
-@media (min-width: 768px) {
+@media (min-width: 768px), (min-width: 560px) and (max-height: 500px) {
   .pos-cart__foot { padding: 12px 16px 16px; }
   .pos-pay__row b { font-size: 28px; }
   .pos-pay__btn { min-width: 150px; }
@@ -293,8 +294,8 @@
 .co-total span { font-weight: 800; color: var(--primary); }
 .co-total b { font-size: var(--fs-2xl); font-weight: 900; color: var(--primary); font-variant-numeric: tabular-nums; }
 .co-pay { display: grid; gap: var(--s4); }
-@media (min-width: 768px) { .co-pay { grid-template-columns: 1fr 260px; align-items: start; } }
-@media (max-width: 767px) { .co-pay__pad { display: none; } }
+@media (min-width: 768px), (min-width: 560px) and (max-height: 500px) { .co-pay { grid-template-columns: 1fr 260px; align-items: start; } }
+@media (max-width: 559px), (max-width: 767px) and (min-height: 501px) { .co-pay__pad { display: none; } }
 .co-pay__input { display: flex; flex-direction: column; gap: var(--s3); }
 .co-quick { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .co-quick button {
@@ -345,15 +346,15 @@
 .rc-paper__foot { margin-top: var(--s3); text-align: center; font-size: var(--fs-xs); color: var(--text3); }
 
 
-/* Kamera ochiq: telefonda panel ekran tepasida — kassa uning ostidan boshlanadi */
-.pos__left { position: relative; }
-@media (max-width: 767px) {
-  .pos[data-cam='on'] { padding-top: calc(160px + var(--safe-top)); }
+/* Kamera ochiq: telefonda panel kassaning eng tepasida (oddiy oqimda — position:fixed emas,
+   iOS'da klaviaturadan keyin fixed tugmalar bosilmay qolardi), kassa uning ostidan davom etadi */
+.pos, .pos__left { position: relative; }
+@media (max-width: 559px), (max-width: 767px) and (min-height: 501px) {
   .pos[data-cam='on'] .pos__bar, .pos[data-cam='on'] .pos-chips { display: none; }
 }
 
 /* Telefon: savat tugmalari ixchamroq (360 px ekranga sig'sin) */
-@media (max-width: 767px) {
+@media (max-width: 559px), (max-width: 767px) and (min-height: 501px) {
   .pos__switch .pos-ctools { gap: 4px; }
   .pos__switch .pos-ctools__btn { width: 34px; height: 34px; }
   .pos__switch .pos-ctools__held { height: 34px; padding: 0 8px; }
@@ -401,7 +402,7 @@
 .pos-added i { color: #4ade80; }
 @keyframes pos-added { 0% { opacity: 0; transform: translate(-50%, 8px); } 12%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
 /* Telefonda "Savat" ko'rinishida — kerak emas (qator savatning o'zida ko'rinadi) */
-@media (max-width: 767px) { .pos[data-view='cart'] .pos-added { display: none; } }
+@media (max-width: 559px), (max-width: 767px) and (min-height: 501px) { .pos[data-view='cart'] .pos-added { display: none; } }
 @media (prefers-reduced-motion: reduce) { .pos-incart, .pos-added { animation: none; } }
 /* Qaytim qutisi: "Qaytim bermaslik" — alohida qatorda (kichik ekranda siqilmasin) */
 .co-change { flex-wrap: wrap; }
@@ -424,8 +425,8 @@
 .pos-qty input:focus-visible { outline: none; background: var(--primary-s); }
 
 /* To'lov oynasi — usul almashganda balandlik sakramasin (telefonda o'zgarmas, kompyuterda eng kam balandlik) */
-@media (max-width: 767px) { .ui-modal.co-sheet { height: min(92dvh, 720px); } }
-@media (min-width: 768px) { .ui-modal.co-sheet { min-height: min(88dvh, 600px); } }
+@media (max-width: 559px), (max-width: 767px) and (min-height: 501px) { .ui-modal.co-sheet { height: min(92dvh, 720px); } }
+@media (min-width: 768px), (min-width: 560px) and (max-height: 500px) { .ui-modal.co-sheet { min-height: min(88dvh, 600px); } }
 .ui-modal.co-sheet .ui-modal__body { flex: 1; }
 /* Yaxlitlangan jami: hisob va to'lanadigan summa — ikkalasi ko'rinadi */
 .co-total.is-rounded { flex-direction: column; align-items: stretch; gap: 2px; }
@@ -435,7 +436,7 @@
 .co-total.is-rounded small { align-self: flex-end; font-size: var(--fs-xs); font-weight: 800; color: var(--text2); }
 /* Kichik ekran: yaxlitlangan jami va yaxlitlash tugmalari bir qatordan */
 .co-total__row--pay b { font-size: var(--fs-xl); white-space: nowrap; }
-@media (min-width: 768px) { .co-total__row--pay b { font-size: var(--fs-2xl); } }
+@media (min-width: 768px), (min-width: 560px) and (max-height: 500px) { .co-total__row--pay b { font-size: var(--fs-2xl); } }
 .co-round { flex-wrap: nowrap; }
 .co-round button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 8px; white-space: nowrap; }
 .co-round > span { flex-shrink: 0; font-size: var(--fs-xs); }
