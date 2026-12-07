@@ -52,13 +52,12 @@
 
   /* Layout */
   --nav-h: 60px;
-  /* Ekran chetidagi joylar (status bar, home indicator). iPhone bosh ekran ilovasida
-     index.html'dagi skript ularni o'zi qo'yadi: tepada kattaroq, pastda ozgina. */
+  /* Ekran chetidagi joylar (status bar, home indicator) — faqat iOS/Android'ning o'zi beradi */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --nav-safe: calc(var(--nav-h) + var(--safe-bottom));
   --sidebar-w: 0px;
-  --app-full: 100dvh; /* iPhone ilovasida JS haqiqiy balandlikni (px) qo'yadi */
+  --app-full: 100dvh; /* iPhone ilovasida index.html window.innerHeight'ni (px) qo'yadi */
   --app-h: calc(var(--app-full) - var(--nav-safe));
   --font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;

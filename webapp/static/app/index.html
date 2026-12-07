@@ -4,10 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>NovaPOS</title>
-  <meta name="theme-color" content="#2563eb" />
+  <meta name="theme-color" content="#ffffff" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <!-- apple-mobile-web-app-status-bar-style ataylab yo'q: "black-translucent" iOS 26 da balandlikni va
+       env(safe-area-inset-top) ni buzadi. Tegsiz iOS status bar'ni sahifadan tashqarida, theme-color rangida chizadi. -->
   <link rel="manifest" href="/static/manifest.json" />
   <link rel="apple-touch-icon" href="/static/img/icon-192.png" />
   <link rel="icon" type="image/png" href="/static/img/icon-96.png" />
@@ -30,10 +31,49 @@
       } catch (e) {}
       // Kirish sahifalarida tekshiruv yo'q (aks holda cheksiz aylanadi)
       if (!ok && !/^\/app\/(login|register)/.test(location.pathname)) location.replace('/app/login');
+
+      // Status bar rangi tema bilan bir xil (sarlavha foni: --surface)
+      try { document.querySelector('meta[name="theme-color"]').setAttribute('content', d.getAttribute('data-theme') === 'dark' ? '#111827' : '#ffffff'); } catch (e) {}
+
+      // iPhone/iPad: bosh ekranga o'rnatilgan ilova (standalone).
+      // Taxmin YO'Q: status bar sahifadan tashqarida, shuning uchun balandlik = window.innerHeight.
+      // Faqat klaviatura ochiq paytda o'lchamaymiz (aks holda sahifa qisqarib qoladi).
+      var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+      if (ios && standalone) {
+        d.classList.add('ios-pwa');
+        var typing = function () {
+          var a = document.activeElement;
+          return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+        };
+        var setH = function () {
+          if (typing()) return;
+          d.style.setProperty('--app-full', window.innerHeight + 'px');
+        };
+        setH();
+        window.addEventListener('resize', setH);
+        window.addEventListener('orientationchange', function () { setTimeout(setH, 300); });
+        window.addEventListener('pageshow', setH);
+        document.addEventListener('DOMContentLoaded', setH);
+        // Klaviatura yopilgach iOS sahifani tepaga surilgan holda qoldiradi: joyiga qaytaramiz.
+        // rAF ikki marta — iOS o'lchamni bir kadr kechikib yangilaydi.
+        document.addEventListener('focusout', function () {
+          setTimeout(function () {
+            if (typing()) return;
+            requestAnimationFrame(function () {
+              requestAnimationFrame(function () {
+                window.scrollTo(0, 0);
+                document.body.scrollTop = 0;
+                setH();
+              });
+            });
+          }, 50);
+        });
+      }
     })();
   </script>
-  <script type="module" crossorigin src="/static/app/assets/index-CG2kztwI.js"></script>
-  <link rel="stylesheet" crossorigin href="/static/app/assets/index-BeJkB5Dn.css">
+  <script type="module" crossorigin src="/static/app/assets/index-Bl94FXIW.js"></script>
+  <link rel="stylesheet" crossorigin href="/static/app/assets/index-DQwb-edg.css">
 </head>
 <body>
   <div id="root"></div>

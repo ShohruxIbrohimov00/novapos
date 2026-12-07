@@ -4,10 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>NovaPOS</title>
-  <meta name="theme-color" content="#2563eb" />
+  <meta name="theme-color" content="#ffffff" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <!-- apple-mobile-web-app-status-bar-style ataylab yo'q: "black-translucent" iOS 26 da balandlikni va
+       env(safe-area-inset-top) ni buzadi. Tegsiz iOS status bar'ni sahifadan tashqarida, theme-color rangida chizadi. -->
   <link rel="manifest" href="/static/manifest.json" />
   <link rel="apple-touch-icon" href="/static/img/icon-192.png" />
   <link rel="icon" type="image/png" href="/static/img/icon-96.png" />
@@ -31,60 +32,42 @@
       // Kirish sahifalarida tekshiruv yo'q (aks holda cheksiz aylanadi)
       if (!ok && !/^\/app\/(login|register)/.test(location.pathname)) location.replace('/app/login');
 
-      // iPhone: bosh ekranga o'rnatilgan ilova (standalone). iOS bu rejimda 100dvh'ni noto'g'ri
-      // hisoblaydi (pastda bo'sh joy qoladi) va klaviaturadan keyin sahifani tepaga surib qo'yadi.
-      // Yechim: sahifani ekranga mahkamlaymiz va haqiqiy balandlikni o'zimiz o'lchaymiz.
+      // Status bar rangi tema bilan bir xil (sarlavha foni: --surface)
+      try { document.querySelector('meta[name="theme-color"]').setAttribute('content', d.getAttribute('data-theme') === 'dark' ? '#111827' : '#ffffff'); } catch (e) {}
+
+      // iPhone/iPad: bosh ekranga o'rnatilgan ilova (standalone).
+      // Taxmin YO'Q: status bar sahifadan tashqarida, shuning uchun balandlik = window.innerHeight.
+      // Faqat klaviatura ochiq paytda o'lchamaymiz (aks holda sahifa qisqarib qoladi).
       var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       var standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
       if (ios && standalone) {
         d.classList.add('ios-pwa');
-        // iPhone'da bosh ekran ilovasi doim butun ekranni egallaydi, lekin iOS ochilishda
-        // clientHeight/100dvh'ni status bar balandligicha kam beradi (pastda bo'sh joy qoladi).
-        // Shuning uchun iPhone'da balandlikni ekranning o'zidan olamiz. iPad'da (ekranni bo'lish
-        // rejimi bor) brauzer o'lchoviga ishonamiz.
-        var iphone = /iP(hone|od)/.test(navigator.userAgent);
-        var setH = function () {
-          var h = Math.max(d.clientHeight, window.innerHeight);
-          if (iphone && screen.width && screen.height) {
-            var land = window.innerWidth > window.innerHeight;
-            var sh = land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
-            if (sh > h) h = sh;
-          }
-          d.style.setProperty('--app-full', h + 'px');
+        var typing = function () {
+          var a = document.activeElement;
+          return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
         };
-        // Tepa/past joylar: iOS ilovada env(safe-area-inset-top) ba'zan 0 qaytadi va header
-        // status bar ostiga kirib ketadi. Shuning uchun tepaga kamida status bar balandligicha
-        // joy tashlaymiz; pastda esa home indicator uchun faqat ozgina joy qoldiramiz.
-        if (iphone) {
-          var setSafe = function () {
-            var p = document.createElement('div');
-            p.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top,0px)';
-            (document.body || d).appendChild(p);
-            var envTop = parseFloat(getComputedStyle(p).paddingTop) || 0;
-            p.remove();
-            var land = window.innerWidth > window.innerHeight;
-            var sh = Math.max(screen.width, screen.height);
-            // Status bar balandligi (vertikal holat): eski iPhone 20, "chelka" 44-50, Dynamic Island 59-62
-            var guess = sh <= 736 ? 20 : sh <= 812 ? 50 : sh < 852 ? 47 : sh < 874 ? 59 : 62;
-            var top = land ? envTop : Math.max(envTop, guess);
-            var bottom = sh <= 736 ? 0 : 12; // home indicator uchun ozgina joy
-            d.style.setProperty('--safe-top', top + 'px');
-            d.style.setProperty('--safe-bottom', bottom + 'px');
-          };
-          var _setH = setH;
-          setH = function () { _setH(); setSafe(); };
-        }
+        var setH = function () {
+          if (typing()) return;
+          d.style.setProperty('--app-full', window.innerHeight + 'px');
+        };
         setH();
         window.addEventListener('resize', setH);
         window.addEventListener('orientationchange', function () { setTimeout(setH, 300); });
         window.addEventListener('pageshow', setH);
         document.addEventListener('DOMContentLoaded', setH);
-        // Klaviatura yopilgach sahifa tepada "osilib" qolmasin
+        // Klaviatura yopilgach iOS sahifani tepaga surilgan holda qoldiradi: joyiga qaytaramiz.
+        // rAF ikki marta — iOS o'lchamni bir kadr kechikib yangilaydi.
         document.addEventListener('focusout', function () {
           setTimeout(function () {
-            var a = document.activeElement;
-            if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { window.scrollTo(0, 0); setH(); }
-          }, 60);
+            if (typing()) return;
+            requestAnimationFrame(function () {
+              requestAnimationFrame(function () {
+                window.scrollTo(0, 0);
+                document.body.scrollTop = 0;
+                setH();
+              });
+            });
+          }, 50);
         });
       }
     })();
