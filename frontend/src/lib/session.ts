@@ -54,7 +54,8 @@ export async function logout(): Promise<LogoutResult> {
     }
   } catch { /* IDB yo'q */ }
   clearSession();
-  try { localStorage.removeItem('pos_cart_v2'); } catch { /* xotira yopiq */ }
+  try { ['pos_cart_v2', 'nova_pin_lock_v1', 'nova_pin_lock_fails'].forEach((k) => localStorage.removeItem(k)); } catch { /* xotira yopiq */ }
+  try { sessionStorage.removeItem('nova_unlocked'); } catch { /* yopiq */ }
   location.href = '/app/login';
   return { ok: true };
 }

@@ -1,0 +1,40 @@
+/* ═══ Ilova qulfi (PIN) ═══
+   Tik: tepada kim + nuqtalar, pastda raqamlar. Yotiq: chapda kim, o'ngda raqamlar. */
+.lock {
+  height: var(--app-full); overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(12px, 3vh, 28px);
+  padding: max(16px, var(--safe-top)) max(16px, env(safe-area-inset-right, 0px)) max(16px, var(--safe-bottom)) max(16px, env(safe-area-inset-left, 0px));
+  background: var(--surface); color: var(--text);
+}
+.lock__who { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; max-width: 340px; }
+.lock__logo { border-radius: 11px; margin-bottom: 6px; }
+.lock__ava {
+  width: 64px; height: 64px; border-radius: 50%; display: none; align-items: center; justify-content: center;
+  background: var(--primary-s); color: var(--primary); font-size: 26px; font-weight: 900;
+}
+.lock__name { font-size: 22px; font-weight: 900; letter-spacing: -0.02em; }
+.lock__store { color: var(--text3); font-weight: 700; font-size: 14px; }
+.lock__hint { margin: 6px 0 0; color: var(--text2); font-size: 15px; }
+.lock .ap-dots { margin-top: 6px; cursor: default; }
+.lock__err { margin: 0; min-height: 20px; color: var(--danger); font-weight: 700; font-size: 14px; visibility: hidden; }
+.lock__err.is-on { visibility: visible; }
+.lock__pad { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; max-width: 320px; }
+.lock .ap-pad { max-width: 300px; }
+.lock__ok { background: var(--primary); border-color: var(--primary); color: #fff; font-size: 20px; }
+.lock__ok:active { background: var(--primary-h); }
+.lock .ap-key:disabled { opacity: .6; }
+.lock__other { display: inline-flex; align-items: center; gap: 8px; padding: 10px 12px; color: var(--text2); }
+
+/* Yotqizilgan telefon / past ekran: ikki ustun */
+@media (orientation: landscape) and (max-height: 560px) {
+  .lock { flex-direction: row; gap: clamp(24px, 6vw, 72px); }
+  .lock__who { flex: 0 1 300px; }
+  .lock__logo { display: none; }
+  .lock__ava { display: flex; width: 52px; height: 52px; font-size: 22px; }
+  .lock__name { font-size: 19px; }
+  .lock__hint { font-size: 14px; margin-top: 2px; }
+  .lock__pad { flex: 0 1 300px; gap: 4px; }
+  .lock .ap-pad { gap: 6px; }
+  .lock .ap-key { height: min(52px, calc((var(--app-full) - 90px) / 4)); font-size: 20px; border-radius: 12px; }
+  .lock__other { padding: 6px 10px; font-size: 13px; }
+}

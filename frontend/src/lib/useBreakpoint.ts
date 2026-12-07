@@ -32,3 +32,17 @@ function subscribe(cb: () => void) {
 export function useBreakpoint(): Breakpoint {
   return useSyncExternalStore(subscribe, current, () => 'desktop');
 }
+
+function subscribeQuery(q: string) {
+  return (cb: () => void) => {
+    const m = window.matchMedia(q);
+    m.addEventListener('change', cb);
+    return () => m.removeEventListener('change', cb);
+  };
+}
+const subLandscape = subscribeQuery(PHONE_LANDSCAPE_MQ);
+
+/** Telefon yotqizilganmi (past ekran) — masalan, ro'yxat va tafsilot yonma-yon ko'rsatish uchun */
+export function usePhoneLandscape(): boolean {
+  return useSyncExternalStore(subLandscape, () => window.matchMedia(PHONE_LANDSCAPE_MQ).matches, () => false);
+}

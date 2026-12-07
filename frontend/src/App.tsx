@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
+import { AppLockGate } from '@/components/AppLock';
 import { ConfirmProvider, ToastProvider } from '@/components/ui';
 import { AuthPage } from '@/pages/auth/AuthPage';
 import { CustomersPage } from '@/pages/customers/CustomersPage';
@@ -44,7 +45,7 @@ export function App() {
             {/* Kirish sahifalari — menyusiz */}
             <Route path="/login" element={<AuthPage />} />
             <Route path="/register" element={<AuthPage />} />
-            <Route element={<AppShell><Outlet /></AppShell>}>
+            <Route element={<AppLockGate><AppShell><Outlet /></AppShell></AppLockGate>}>
               <Route path="/pos" element={<PosPage />} />
               <Route path="/customers" element={<CustomersPage />} />
               <Route path="/customers/:id" element={<CustomerHistoryPage />} />

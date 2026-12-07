@@ -6,7 +6,7 @@ import { logout } from '@/lib/session';
 import { getPrinterSettings } from '@/lib/printer';
 import { getScaleSettings } from '@/lib/scale';
 import { useAsync } from '@/lib/useAsync';
-import { useBreakpoint } from '@/lib/useBreakpoint';
+import { useBreakpoint, usePhoneLandscape } from '@/lib/useBreakpoint';
 import { useInstall } from '@/lib/install';
 import { Page, useConfirm, useToast } from '@/components/ui';
 import { Profile, StoreSection } from './Account';
@@ -44,6 +44,9 @@ export function SettingsPage() {
   const toast = useToast();
   const confirm = useConfirm();
   const desktop = useBreakpoint() === 'desktop';
+  // Kompyuter va yotqizilgan telefon: chapda bo'limlar, o'ngda tanlangan bo'lim (yonma-yon)
+  const landscape = usePhoneLandscape();
+  const split = desktop || landscape;
   const admin = isAdmin();
   const me = useAsync(() => api<Me>('/api/auth/me'));
   const store = useAsync(() => (admin ? api<StoreInfo>('/api/stores/me') : Promise.resolve(null)));
@@ -90,7 +93,7 @@ export function SettingsPage() {
 
   // Sotuvchi do'kon bo'limlariga havola bilan kirsa — profilga
   const allowed = items.some((i) => i.key === sec);
-  const active: Sec | null = sec && allowed ? sec : desktop ? 'profile' : null;
+  const active: Sec | null = sec && allowed ? sec : split ? 'profile' : null;
 
   const out = async () => {
     if (!(await confirm({ title: 'Tizimdan chiqish', message: 'Kassadan chiqmoqchimisiz?', confirmText: 'Chiqish', danger: true }))) return;
@@ -123,7 +126,7 @@ export function SettingsPage() {
               const it = items.find((i) => i.key === k)!;
               return (
                 <li key={k}>
-                  <Link to={`/settings/${k}`} replace={desktop} className={`st-item${active === k ? ' is-active' : ''}`} aria-current={active === k ? 'page' : undefined}>
+                  <Link to={`/settings/${k}`} replace={split} className={`st-item${active === k ? ' is-active' : ''}`} aria-current={active === k ? 'page' : undefined}>
                     <span className="st-item__ico" aria-hidden="true"><i className={`fa-solid ${it.icon}`} /></span>
                     <span className="st-item__main">
                       <b>{it.title}</b>
@@ -142,7 +145,7 @@ export function SettingsPage() {
   );
 
   // Telefon/planshet: bo'lim tanlangan — faqat u (orqaga — ro'yxat)
-  if (!desktop && active) {
+  if (!split && active) {
     const it = items.find((i) => i.key === active)!;
     return (
       <Page title={it.title} titleHidden toolbar={
@@ -158,8 +161,8 @@ export function SettingsPage() {
 
   return (
     <Page title="Sozlamalar" titleHidden>
-      {desktop ? (
-        <div className="st-split">
+      {split ? (
+        <div className={`st-split${landscape ? ' st-split--land' : ''}`}>
           {list}
           <div className="st-detail">{active && content[active]}</div>
         </div>

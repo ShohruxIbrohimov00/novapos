@@ -247,6 +247,27 @@ async def login_pin(
     return _make_token_response(employee, request)
 
 
+@router.post("/verify-pin")
+@pin_limit
+async def verify_pin(
+    request:  Request,
+    pin_code: str = Body(..., embed=True),
+    db:       Session         = Depends(get_db),
+    employee: models.Employee = Depends(get_current_employee),
+):
+    """
+    Ilova qulfi: ilova to'liq yopilib qayta ochilganda joriy foydalanuvchi PIN'ni tasdiqlaydi.
+    Yangi sessiya yaratilmaydi ("Faol qurilmalar" ro'yxati to'lib ketmasin).
+    Noto'g'ri urinishlar kirishdagi kabi hisoblanadi (ketma-ket xatoda hisob vaqtincha bloklanadi).
+    """
+    security.ensure_not_locked(employee)
+    if not employee.pin_code or not crud.verify_pin(pin_code, employee.pin_code):
+        security.register_failure(db, employee)
+        raise HTTPException(400, "PIN noto'g'ri")
+    security.register_success(db, employee)
+    return {"ok": True}
+
+
 @router.get("/me")
 async def get_me(
     request:  Request,

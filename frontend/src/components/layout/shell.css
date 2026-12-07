@@ -1,9 +1,6 @@
 /* Ilova qobig'i: menyu va kontent maydoni (eski base.html bilan bir xil ko'rinish) */
-.shell { display: flex; height: var(--app-full); overflow: hidden; }
-/* Eski va yangi sahifalar orasida silliq o'tish: menyu joyida qoladi */
-.sidebar   { view-transition-name: nova-sidebar; }
-.bottomnav { view-transition-name: nova-bottomnav; }
-.shell__main { flex: 1; min-width: 0; height: var(--app-h); display: flex; flex-direction: column; position: relative; }
+.shell { display: flex; flex-direction: column; height: var(--app-full); overflow: hidden; }
+.shell__main { flex: 1; min-width: 0; min-height: 0; height: var(--app-h); display: flex; flex-direction: column; position: relative; }
 /* Sahifa — qolgan joyni egallaydi: "Internet yo'q" yoki "Yangi versiya" paneli chiqsa, sahifa siqiladi,
    pastki tugmalar (kassa "To'lov") menyu ostiga kirib ketmaydi */
 .shell__main .ui-page, .shell__main .pos { flex: 1 1 0; height: auto; min-height: 0; }
@@ -31,8 +28,9 @@ button.nav-item { background: none; border: 0; font: inherit; cursor: pointer; }
 /* ── Telefon: pastki menyu ── */
 .sidebar { display: none; }
 .bottomnav {
-  /* bottom:0 emas — sahifa balandligiga (--app-full) bog'langan, iOS viewport xatolariga bog'liq emas */
-  position: fixed; left: 0; right: 0; top: calc(var(--app-full) - var(--nav-safe)); z-index: 1000;
+  /* position:fixed EMAS — oddiy oqimda, ekran pastida (.shell ustun bo'ladi). iOS'da fixed menyu telefon
+     aylantirilgach yoki klaviaturadan keyin siljib, tugmalari bosilmay qolardi. */
+  position: relative; z-index: 1000; flex: none;
   height: var(--nav-safe); padding-bottom: var(--safe-bottom);
   display: flex; background: color-mix(in srgb, var(--surface) 96%, transparent);
   backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);
@@ -48,6 +46,7 @@ button.nav-item { background: none; border: 0; font: inherit; cursor: pointer; }
 
 /* ── Planshet: ixcham yon menyu ── */
 @media (min-width: 768px), (min-width: 560px) and (max-height: 500px) {
+  .shell { flex-direction: row; }
   .bottomnav { display: none; }
   .sidebar {
     display: flex; flex-direction: column; width: var(--sidebar-w); flex-shrink: 0;

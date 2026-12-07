@@ -160,3 +160,23 @@
 .dv__main small { color: var(--text3); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .dv__tag { padding: 1px 8px; border-radius: 999px; background: var(--primary-s); color: var(--primary); font-size: 11px; font-weight: 800; }
 .dv__empty { margin: 0; color: var(--text3); font-size: var(--fs-sm); text-align: center; padding: var(--s2) 0; }
+
+/* Yotqizilgan telefon: chapda ixcham bo'limlar ro'yxati (o'zi aylanadi), o'ngda tanlangan bo'lim */
+.st-split--land { display: grid; grid-template-columns: minmax(210px, 34%) minmax(0, 1fr); gap: 12px; align-items: start; }
+.st-split--land .st-menu, .st-split--land .st-detail { max-width: none; margin: 0; }
+.st-split--land .st-menu {
+  position: sticky; top: 0; gap: 8px; max-height: calc(var(--app-h) - 24px - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+}
+.st-split--land .st-menu::-webkit-scrollbar { display: none; }
+.st-split--land .st-me { padding: 8px 10px; gap: 10px; }
+.st-split--land .st-me__ava { width: 34px; height: 34px; font-size: 15px; }
+.st-split--land .st-me__main b { font-size: 14px; }
+.st-split--land .st-me__main small { font-size: 12px; }
+.st-split--land .st-group h2 { margin-bottom: 4px; font-size: 11px; }
+.st-split--land .st-item { min-height: 46px; gap: 10px; padding: 6px 10px; }
+.st-split--land .st-item__ico { width: 30px; height: 30px; font-size: 13px; border-radius: 8px; }
+.st-split--land .st-item__main b { font-size: 13.5px; }
+.st-split--land .st-item__main small { font-size: 11.5px; }
+.st-split--land .st-item__chev { display: none; }
+.st-split--land .st-detail .st-card { padding: var(--s4); }
