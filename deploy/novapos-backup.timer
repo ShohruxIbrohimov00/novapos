@@ -1,0 +1,10 @@
+[Unit]
+Description=NovaPOS kunlik zaxira (har kuni 03:00, Toshkent)
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Asia/Tashkent
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
