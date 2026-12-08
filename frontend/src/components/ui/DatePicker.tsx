@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { PHONE_MQ } from '@/lib/useBreakpoint';
 import { createPortal } from 'react-dom';
 
 const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
 const MONTHS_GEN = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 const WEEK = ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
-const MOBILE = '(max-width: 767px)';
+const MOBILE = PHONE_MQ;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** Date → "YYYY-MM-DD" (mahalliy vaqt) */
@@ -76,7 +77,11 @@ export function DatePicker({ value, onChange, label, min, max, placeholder = 'Sa
     const r = t.getBoundingClientRect();
     const W = 312, H = 380;
     const left = Math.max(8, Math.min(r.left, window.innerWidth - W - 8));
-    setPos(window.innerHeight - r.bottom < H && r.top > H ? { left, bottom: window.innerHeight - r.top + 6 } : { left, top: r.bottom + 6 });
+    const vh = window.innerHeight;
+    if (vh - r.bottom >= H) setPos({ left, top: r.bottom + 6 });
+    else if (r.top > H) setPos({ left, bottom: vh - r.top + 6 });
+    // Past ekran (yotqizilgan telefon): tepada ham, pastda ham sig'maydi — ekranga siqib qo'yiladi
+    else setPos({ left, top: Math.max(8, vh - H - 8) });
   }, []);
   useLayoutEffect(() => { if (open && !mobile) place(); }, [open, mobile, place]);
 

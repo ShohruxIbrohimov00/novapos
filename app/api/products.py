@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session, joinedload
 from typing import List, Optional
 from datetime import datetime, timedelta, timezone
 from fastapi.responses import JSONResponse
-from app import schemas, models, crud
+from app import schemas, models, crud, catalog
 from app.database import get_db
 from app.timezone_utils import now_tashkent
 from app.dependencies import get_current_employee
@@ -138,6 +138,19 @@ def scan_product(
 # ============================================================
 # KATEGORIYALAR
 # ============================================================
+
+@router.get("/catalog/{code}")
+def catalog_lookup(
+    code:     str,
+    db:       Session         = Depends(get_db),
+    employee: models.Employee = Depends(get_current_employee),
+):
+    """NovaPOS umumiy bazasidan shtrix-kod bo'yicha nom/birlik/kategoriya (narxsiz)."""
+    found = catalog.lookup(db, code)
+    if not found:
+        raise HTTPException(404, "Umumiy bazada topilmadi")
+    return found
+
 
 @router.get("/categories")
 def get_categories(
@@ -293,6 +306,7 @@ async def create_product(
     audit_commit(db, employee, "product.create",
                  f"{product.name}: yangi tovar, narx {fmt_money(product.price_out)}, qoldiq {fmt_qty(product.quantity)}",
                  entity="product", entity_id=product.id)
+    catalog.contribute_safe(db, product)
 
     # Broadcast
     await ws_manager.broadcast(
@@ -471,6 +485,8 @@ async def update_product(
     before = {k: (getattr(p, k).value if hasattr(getattr(p, k), "value") else getattr(p, k)) for k in labels}
     after = {k: (v.value if hasattr(v, "value") else v) for k, v in d.items()}
     parts, changes = diff(before, after, labels)
+    catalog_changed = any(k in d for k in ("name", "barcode", "unit_type", "category_id"))
+    old_barcode = p.barcode
     for k, v in d.items():
         setattr(p, k, v)
     p.updated_at = now_tashkent()
@@ -479,6 +495,9 @@ async def update_product(
         audit(db, employee, "product.price" if price else "product.update", f"{before['name']}: " + "; ".join(parts),
               entity="product", entity_id=p.id, details=changes)
     db.commit(); db.refresh(p)
+    if catalog_changed:
+        catalog.contribute_safe(db, p, old_barcode=old_barcode)
+        db.refresh(p)
     if new_qty is not None and round(float(new_qty), 3) != round(p.quantity, 3):
         old = p.quantity
         crud.adjust_stock(

@@ -52,7 +52,7 @@
 
 /* ── Inventarizatsiya ── */
 .inv-sum { display: grid; gap: var(--s2); grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: var(--s3); }
-@media (max-width: 767px) { .inv-sum > div { padding: var(--s2) var(--s3); } .inv-sum b { font-size: var(--fs-lg); } }
+@media (max-width: 559px), (max-width: 767px) and (min-height: 501px) { .inv-sum > div { padding: var(--s2) var(--s3); } .inv-sum b { font-size: var(--fs-lg); } }
 .inv-sum > div { display: flex; flex-direction: column; gap: 2px; padding: var(--s3) var(--s4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
 .inv-sum span { color: var(--text2); font-size: var(--fs-sm); font-weight: 700; }
 .inv-sum b { font-size: var(--fs-xl); font-weight: 900; font-variant-numeric: tabular-nums; }
@@ -83,7 +83,7 @@
 }
 
 /* Telefon: jami raqamlar bir qatorda (−71 056 ikki qatorga bo'linmasin) */
-@media (max-width: 767px) {
+@media (max-width: 559px), (max-width: 767px) and (min-height: 501px) {
   .inv-sum { gap: 6px; }
   .inv-sum > div { padding: 8px 10px; min-width: 0; }
   .inv-sum span { font-size: 11px; }

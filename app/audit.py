@@ -45,6 +45,7 @@ ACTIONS = {
     "employee.delete":  "Xodim o'chirildi",
     "auth.password":    "Parol/PIN o'zgartirildi",
     "auth.logout_all":  "Hamma qurilmalardan chiqildi",
+    "auth.logout_devices": "Qurilmalardan chiqarildi",
     "auth.locked":      "Hisob vaqtincha bloklandi",
     "store.settings":   "Do'kon sozlamalari",
 }

@@ -17,6 +17,7 @@ export function navLinks(role: Role | undefined): NavLink[] {
       { to: '/app/superadmin', icon: 'fa-chart-pie', label: 'Panel', spa: true, match: ['/app/superadmin$', '/superadmin$'] },
       { to: '/app/superadmin/stores', icon: 'fa-shop', label: "Do'konlar", spa: true, match: ['/app/superadmin/stores', '/superadmin/stores'] },
       { to: '/app/superadmin/requests', icon: 'fa-hand-holding-dollar', label: "To'lovlar", spa: true, match: ['/app/superadmin/requests', '/superadmin/requests'] },
+      { to: '/app/superadmin/catalog', icon: 'fa-barcode', label: 'Mahsulot bazasi', spa: true, match: ['/app/superadmin/catalog', '/superadmin/catalog'] },
     ];
   }
   const links: NavLink[] = [

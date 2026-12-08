@@ -13,6 +13,8 @@ export function useTheme(): [Theme, () => void] {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     try { localStorage.setItem('pos_theme', theme); } catch { /* yopiq */ }
+    // Status bar rangi (iPhone ilovasi, Android) sarlavha foni bilan bir xil
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#111827' : '#ffffff');
   }, [theme]);
 
   const toggle = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), []);

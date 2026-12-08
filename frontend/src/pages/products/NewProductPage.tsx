@@ -13,6 +13,10 @@ import './products.css';
 
 type Mode = 'single' | 'group';
 
+/** NovaPOS umumiy bazasidan topilgan tovar (narxsiz) */
+interface CatalogHit { barcode: string; name: string; unit_type: Unit; category_name: string | null; verified: boolean }
+const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+
 interface Variant { key: number; suffix: string; barcode: string; plu: string; qty: string; priceIn: string; priceOut: string; error?: string }
 let vkey = 0;
 const emptyVariant = (): Variant => ({ key: ++vkey, suffix: '', barcode: '', plu: '', qty: '', priceIn: '', priceOut: '' });
@@ -63,6 +67,51 @@ export function NewProductPage() {
   const barcodeOwner = taken('barcode', barcode);
   const pluOwner = taken('short_code', plu);
 
+  // ── NovaPOS umumiy bazasi: yangi kod skanerlansa — nom, birlik, kategoriya o'zi to'ladi ──
+  const [hit, setHit] = useState<CatalogHit | null>(null);
+  const [catBusy, setCatBusy] = useState(false);
+  const autoName = useRef('');
+  const catsRef = useRef(categories);
+  catsRef.current = categories;
+  const unitRef = useRef(unit);
+  unitRef.current = unit;
+  const owned = !!barcodeOwner;
+  useEffect(() => {
+    const code = barcode.trim();
+    setHit((h) => (h && h.barcode === code ? h : null));
+    if (!/^\d{8,14}$/.test(code) || owned) return;
+    let alive = true;
+    const t = setTimeout(async () => {
+      try {
+        const d = await api<CatalogHit>(`/api/products/catalog/${code}`);
+        if (!alive) return;
+        setHit(d);
+        // Foydalanuvchi o'zi nom yozgan bo'lsa — tegmaymiz
+        const fill = !nameRef.current?.value.trim() || nameRef.current.value === autoName.current;
+        if (!fill) return;
+        autoName.current = d.name;
+        setName(d.name);
+        setErrors((x) => ({ ...x, name: '' }));
+        if (unitRef.current !== d.unit_type) { setUnit(d.unit_type); setQty(''); setQtyKey((k) => k + 1); }
+        const cat = d.category_name ? catsRef.current.find((c) => sameName(c.name, d.category_name!)) : undefined;
+        if (cat) setCatId(cat.id);
+      } catch { /* bazada yo'q yoki oflayn — oddiy forma */ }
+    }, 250);
+    return () => { alive = false; clearTimeout(t); };
+  }, [barcode, owned]);
+
+  const hitCatMissing = !!hit?.category_name && !categories.some((c) => sameName(c.name, hit.category_name!));
+  const createHitCat = async () => {
+    if (!hit?.category_name) return;
+    setCatBusy(true);
+    try {
+      const c = await api<{ id: number; name: string }>('/api/products/categories', 'POST', { name: hit.category_name });
+      await reloadCats();
+      setCatId(c.id);
+    } catch (e) { toast.show(e instanceof ApiError ? e.message : 'Kategoriya yaratilmadi', 'error'); }
+    finally { setCatBusy(false); }
+  };
+
   // Skaner: omborda bor tovar — darhol uning kirim sahifasiga; yangi — shtrix-kod maydoniga
   const onScan = useCallback((code: string) => {
     const p = products.find((x) => x.barcode === code || x.short_code === code);
@@ -90,6 +139,7 @@ export function NewProductPage() {
 
   const resetSingle = () => {
     setBarcode(''); setName(''); setPlu(''); setQty(''); setPriceIn(''); setPriceOut(''); setErrors({});
+    setHit(null); autoName.current = '';
     setQtyKey((k) => k + 1);
   };
 
@@ -179,6 +229,20 @@ export function NewProductPage() {
           <Link to={`/products/${barcodeOwner.id}`} className="pf-exists">
             <i className="fa-solid fa-arrow-right" aria-hidden="true" /> "{barcodeOwner.name}" omborda bor — unga kirim qilish
           </Link>
+        )}
+        {hit && !barcodeOwner && (
+          <div className={`pf-catalog${hit.verified ? '' : ' is-pending'}`} role="status">
+            <i className={`fa-solid ${hit.verified ? 'fa-circle-check' : 'fa-circle-info'}`} aria-hidden="true" />
+            <div>
+              <b>NovaPOS bazasidan topildi</b>
+              <span>{hit.verified ? "Nomi va birligi to'ldirildi — narx va sonini kiriting." : "Bitta do'kon taklifi — nomini tekshirib oling."}</span>
+              {hitCatMissing && (
+                <Button size="sm" variant="ghost" icon="fa-plus" loading={catBusy} onClick={createHitCat}>
+                  Kategoriya yaratish: {hit.category_name}
+                </Button>
+              )}
+            </div>
+          </div>
         )}
         <Field ref={nameRef} label="Tovar nomi" required placeholder="Masalan: Coca-Cola 1.5L" value={name} error={errors.name}
                onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: '' })); }} maxLength={120} />

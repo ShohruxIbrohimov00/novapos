@@ -3,7 +3,7 @@
    Telefon/planshet: bitta ustun, tepada logo, til va mavzu. */
 .ap {
   --ap-ink: #14213d;
-  height: 100vh; height: 100dvh; display: grid; background: var(--surface);
+  height: 100vh; height: var(--app-full); display: grid; background: var(--surface);
   /* body'da overflow:hidden — shu sababli sahifa o'zi aylantiriladi (PIN tugmalari kesilib qolmasin) */
   overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
 }
@@ -14,7 +14,7 @@
 .ap-side { display: none; }
 @media (min-width: 1024px) {
   .ap-side {
-    position: sticky; top: 0; height: 100vh; height: 100dvh;
+    position: sticky; top: 0; height: 100vh; height: var(--app-full);
     display: flex; flex-direction: column; justify-content: space-between; gap: 32px;
     padding: 36px clamp(32px, 4vw, 56px); background: var(--ap-ink); color: #e7ecf5; overflow: hidden;
   }
@@ -44,7 +44,7 @@
 .ap-main { display: flex; flex-direction: column; min-width: 0; }
 .ap-top {
   display: flex; align-items: center; gap: 12px;
-  padding: max(14px, env(safe-area-inset-top)) clamp(16px, 4vw, 40px) 14px;
+  padding: max(14px, var(--safe-top)) clamp(16px, 4vw, 40px) 14px;
 }
 .ap-brand--mob { margin-right: auto; }
 .ap-home { display: none; }
@@ -70,7 +70,7 @@
 .ap-icon:hover { border-color: var(--primary); color: var(--primary); }
 
 /* ── Forma joyi ── */
-.ap-body { flex: 1; display: flex; justify-content: center; align-items: flex-start; padding: clamp(8px, 2vh, 48px) clamp(16px, 4vw, 40px) calc(32px + env(safe-area-inset-bottom)); }
+.ap-body { flex: 1; display: flex; justify-content: center; align-items: flex-start; padding: clamp(8px, 2vh, 48px) clamp(16px, 4vw, 40px) calc(32px + var(--safe-bottom)); }
 @media (min-width: 640px) { .ap-body { align-items: center; } }
 .ap-panel { width: 100%; max-width: 440px; margin-block: auto; display: flex; flex-direction: column; gap: clamp(14px, 2.4vh, 24px); }
 /* Planshet: forma kartochkada (bo'sh joy ko'p) */
@@ -197,3 +197,43 @@
 /* PIN yorlig'i ham markazda */
 .ap-pin .ui-field__label { align-self: center; }
 .ap-alt { text-wrap: balance; }
+
+/* ═══ Telefon yotqizilgan (past ekran) ═══
+   Kirish (PIN): chapda sarlavha, usul, login va "Kirish" tugmasi; o'ngda PIN raqamlari — aylantirmasdan sig'adi.
+   Parol va ro'yxatdan o'tish: bitta ixcham ustun (kengroq), kerak bo'lsa aylanadi. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ap { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); background: var(--surface); }
+  .ap-top { padding: 6px 16px; }
+  .ap-brand { font-size: 17px; }
+  .ap-brand img { width: 28px; height: 28px; }
+  .ap-seg button { height: 30px; }
+  .ap-icon { width: 36px; height: 36px; }
+  .ap-body { align-items: flex-start; padding: 4px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .ap-panel, .ap-panel--reg { margin-block: 0; gap: 10px; background: none; border: 0; box-shadow: none; padding: 0; }
+  .ap-head h1 { font-size: 22px; }
+  .ap-head p { display: none; }
+  .ap-form { gap: 10px; }
+  .ap-form .ui-input { height: 44px; }
+  .ap-switch button { height: 36px; font-size: 14px; }
+  .ap-who { padding: 6px 10px; }
+  .ap-who__av { width: 30px; height: 30px; }
+  .ap-form .ui-btn--lg { min-height: 46px; }
+  .ap-forgot summary { padding: 2px; }
+  .ap-alt { font-size: 14px; }
+  .ap-panel--reg { max-width: 680px; }
+  .ap-steps { font-size: 13px; }
+
+  /* PIN bilan kirish: ikki ustun */
+  .ap-panel:has(.ap-pin) {
+    max-width: 760px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px);
+    column-gap: clamp(20px, 5vw, 56px); row-gap: 10px; align-items: start;
+  }
+  .ap-panel:has(.ap-pin) > .ap-form { display: contents; }
+  .ap-panel:has(.ap-pin) > * , .ap-panel:has(.ap-pin) > .ap-form > * { grid-column: 1; }
+  .ap-panel:has(.ap-pin) .ap-pin { grid-column: 2; grid-row: 1 / span 8; align-self: center; gap: 6px; }
+  .ap-panel:has(.ap-pin) .ap-head { text-align: left; }
+  .ap-pin .ui-field__label, .ap-pin .ap-note { display: none; }
+  .ap-dots { padding: 2px; }
+  .ap-pad { gap: 6px; }
+  .ap-key { height: min(48px, calc((var(--app-full) - 130px) / 4)); font-size: 20px; border-radius: 12px; }
+}

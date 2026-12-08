@@ -5,6 +5,7 @@ import { cleanNumInput } from '@/lib/format';
 import { logout } from '@/lib/session';
 import { Badge, Button, Field, Modal, useConfirm, useToast } from '@/components/ui';
 import type { Me, StoreInfo } from './types';
+import { DevicesModal } from './Devices';
 
 const ROLE: Record<string, string> = { admin: "Do'kon egasi", sotuvchi: 'Sotuvchi', cashier: 'Sotuvchi', super_admin: 'SuperAdmin' };
 
@@ -14,17 +15,8 @@ export function Profile({ me }: { me: Me | null }) {
   const u = me ?? getUser();
   const [pinOpen, setPinOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
+  const [devOpen, setDevOpen] = useState(false);
   const name = (me?.full_name ?? getUser()?.full_name) || 'Foydalanuvchi';
-
-  const outAll = async () => {
-    if (!(await confirm({ title: 'Hamma qurilmalardan chiqish', confirmText: 'Chiqarish', cancelText: 'Orqaga',
-      message: "Boshqa telefon va kompyuterlardagi sessiyalaringiz yopiladi (masalan, telefon yo'qolgan bo'lsa). Shu qurilma ishlashda davom etadi." }))) return;
-    try {
-      const r = await api<{ access_token: string; message: string }>('/api/auth/logout-all', 'POST');
-      setToken(r.access_token);
-      toast.show(r.message, 'success');
-    } catch (e) { toast.show(e instanceof ApiError ? e.message : 'Bajarilmadi', 'error'); }
-  };
 
   const out = async () => {
     if (!(await confirm({ title: 'Tizimdan chiqish', message: 'Kassadan chiqmoqchimisiz?', confirmText: 'Chiqish', danger: true }))) return;
@@ -46,11 +38,12 @@ export function Profile({ me }: { me: Me | null }) {
       <div className="st-btns">
         <Button variant="outline" icon="fa-key" onClick={() => setPwOpen(true)}>Parolni o'zgartirish</Button>
         <Button variant="outline" icon="fa-hashtag" onClick={() => setPinOpen(true)}>PIN kodni o'zgartirish</Button>
-        <Button variant="outline" icon="fa-mobile-screen" onClick={outAll}>Boshqa qurilmalardan chiqish</Button>
+        <Button variant="outline" icon="fa-mobile-screen" onClick={() => setDevOpen(true)}>Boshqa qurilmalardan chiqish</Button>
         <Button variant="danger-soft" icon="fa-right-from-bracket" onClick={out}>Tizimdan chiqish</Button>
       </div>
       <SecretModal kind="pin" open={pinOpen} onClose={() => setPinOpen(false)} />
       <SecretModal kind="password" open={pwOpen} onClose={() => setPwOpen(false)} />
+      <DevicesModal open={devOpen} onClose={() => setDevOpen(false)} />
     </section>
   );
 }

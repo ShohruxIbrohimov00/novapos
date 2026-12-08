@@ -132,6 +132,15 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
     return () => document.removeEventListener('visibilitychange', on);
   }, []);
 
+  // Ochilganda: klaviatura yopiladi va sahifa joyiga qaytadi. iOS'da klaviatura ochiq paytda paydo bo'lgan
+  // panel avval noto'g'ri o'lchamda chizilib, keyin tugmalari bosilmay qolardi.
+  useEffect(() => {
+    if (!open) return;
+    const a = document.activeElement as HTMLElement | null;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) a.blur();
+    window.scrollTo(0, 0);
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     // Esc — faqat kamera yopiladi (ostidagi modal/forma yopilmasin): ushlash bosqichida, boshqalarga o'tkazmasdan
@@ -163,6 +172,8 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
     };
 
     (async () => {
+      // Panel joyiga tushib, o'lchami aniq bo'lguncha kutiladi (aks holda video noto'g'ri kenglikda ochiladi)
+      await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
       const detector = await nativeDetector();
       if (stopped) return;
 
@@ -219,8 +230,15 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
           () => {},
         );
         if (stopped) { qr.stop().catch(() => {}); return; }
-        const caps = qr.getRunningTrackCapabilities?.() as Caps | undefined;
-        await tune(null, caps, (c) => qr.applyVideoConstraints?.(c) ?? Promise.resolve());
+        // Kutubxona yaratgan videoning o'z oqimi — zoom, fonar va fokus to'g'ridan-to'g'ri shu orqali
+        const v = document.querySelector<HTMLVideoElement>('#cam-h5 video');
+        const h5track = (v?.srcObject as MediaStream | null)?.getVideoTracks()[0] ?? null;
+        if (h5track) {
+          await tune(h5track, h5track.getCapabilities?.() as Caps | undefined, (c) => h5track.applyConstraints(c));
+        } else {
+          const caps = qr.getRunningTrackCapabilities?.() as Caps | undefined;
+          await tune(null, caps, (c) => qr.applyVideoConstraints?.(c) ?? Promise.resolve());
+        }
         setReady(true);
       }
     })().catch((e) => { if (!stopped) setError(errorText(e)); });
@@ -243,6 +261,7 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
 
   // Ekranga bosish — shu nuqtaga fokus, keyin yana uzluksiz avtofokus
   const tapFocus = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;      // tugma bosildi — fokus emas
     const t = trackRef.current;
     const caps = t?.getCapabilities?.() as (Caps & { pointsOfInterest?: unknown }) | undefined;
     if (!t || !caps?.focusMode) return;
@@ -274,7 +293,8 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
     <section className={`cam${inline ? '' : ' cam--float'}`} role="dialog" aria-label="Kamera bilan skanerlash">
       <div className="cam__view" onPointerUp={tapFocus}>
         <video ref={videoRef} className="cam__video" playsInline muted autoPlay hidden={fallback} />
-        <div id="cam-h5" className="cam__h5" hidden={!fallback} />
+        {/* Doim ko'rinadi (hidden emas): kutubxona ishga tushganda konteyner o'lchamini o'qiydi */}
+        <div id="cam-h5" className="cam__h5" />
         {!error && (
           // key — har o'qishda ramka bir marta yashil/qizil yonib o'chadi (CSS animatsiya)
           <div className={`cam__frame${last ? (last.ok ? ' is-ok' : ' is-bad') : ''}`} key={last?.key ?? 0} aria-hidden="true">

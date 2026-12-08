@@ -785,3 +785,63 @@ class AuditLog(Base):
     __table_args__ = (
         Index("idx_audit_store_date", "store_id", "created_at"),
     )
+
+
+# ============================================
+# AUTH SESSIONS — har bir kirish (qurilma) alohida
+# ============================================
+
+class AuthSession(Base):
+    """Bitta kirish = bitta qurilma. Token ichida "sid" bo'ladi; sessiya bekor qilinsa token ishlamaydi.
+    "Boshqa qurilmalardan chiqish" — ro'yxatdan tanlab bekor qilish uchun."""
+    __tablename__ = "auth_sessions"
+
+    id           = Column(String(32), primary_key=True)                     # uuid4().hex
+    employee_id  = Column(Integer, ForeignKey("employees.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at   = Column(DateTime, nullable=False, default=now_tashkent)
+    last_seen_at = Column(DateTime, nullable=False, default=now_tashkent)
+    ip           = Column(String(64), nullable=True)
+    user_agent   = Column(String(300), nullable=True)
+    label        = Column(String(100), nullable=True)                       # masalan "SuperAdmin (support)"
+    revoked_at   = Column(DateTime, nullable=True)
+
+
+# ============================================
+# NOVAPOS UMUMIY MAHSULOT BAZASI (do'konlararo katalog)
+# ============================================
+
+class CatalogProduct(Base):
+    """Bitta haqiqiy (GTIN) shtrix-kod = bitta yozuv. Faqat nom, birlik, kategoriya nomi —
+    narx, qoldiq va do'kon ma'lumotlari bu yerga HECH QACHON tushmaydi.
+    status: pending — 1 do'kon taklifi; verified — 2+ do'kon bir xil yozgan yoki superadmin tasdiqlagan;
+    hidden — superadmin yashirgan (hech kimga ko'rsatilmaydi)."""
+    __tablename__ = "catalog_products"
+
+    id             = Column(Integer, primary_key=True)
+    barcode        = Column(String(20), nullable=False, unique=True, index=True)
+    name           = Column(String(255), nullable=False)
+    unit_type      = Column(String(10), nullable=False, default="dona")
+    category_name  = Column(String(100), nullable=True)
+    status         = Column(String(10), nullable=False, default="pending", index=True)
+    locked         = Column(Boolean, nullable=False, default=False)   # superadmin tahrirlagan — takliflar nomni o'zgartirmaydi
+    store_count    = Column(Integer, nullable=False, default=0)       # nechta do'konda bor
+    created_at     = Column(DateTime, default=now_tashkent)
+    updated_at     = Column(DateTime, default=now_tashkent, onupdate=now_tashkent)
+
+
+class CatalogContribution(Base):
+    """Har do'konning shu shtrix-kod uchun yozgan nomi (oxirgisi). Konsensus shulardan hisoblanadi."""
+    __tablename__ = "catalog_contributions"
+
+    id             = Column(Integer, primary_key=True)
+    barcode        = Column(String(20), nullable=False, index=True)
+    store_id       = Column(Integer, ForeignKey("stores.id", ondelete="CASCADE"), nullable=False, index=True)
+    name           = Column(String(255), nullable=False)
+    unit_type      = Column(String(10), nullable=False, default="dona")
+    category_name  = Column(String(100), nullable=True)
+    created_at     = Column(DateTime, default=now_tashkent)
+    updated_at     = Column(DateTime, default=now_tashkent, onupdate=now_tashkent)
+
+    __table_args__ = (
+        Index("uq_catalog_contrib_barcode_store", "barcode", "store_id", unique=True),
+    )

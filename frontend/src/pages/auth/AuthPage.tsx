@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom';
 import { api, ApiError } from '@/lib/api';
 import { hasKeyboard } from '@/lib/device';
+import { forgetPin, markUnlocked, rememberPin } from '@/lib/appLock';
 import { passwordProblem, pinProblem } from '@/lib/passwordRules';
 import { useTheme } from '@/lib/theme';
 import { Button, Field } from '@/components/ui';
@@ -10,7 +11,11 @@ import './auth.css';
 
 interface TokenResp { access_token: string; user_info: { username: string; role: string } & Record<string, unknown> }
 
-function saveAndGo(r: TokenResp) {
+async function saveAndGo(r: TokenResp, pin?: string) {
+  // Yangi kirish — shu ilova jarayonida qulf so'ralmaydi; PIN bilan kirilgan bo'lsa — internetsiz ochish uchun eslab qolinadi
+  markUnlocked();
+  if (pin) await rememberPin(r.user_info.username, pin);
+  else if (r.user_info.username !== savedUser()) forgetPin();
   try {
     localStorage.setItem('access_token', r.access_token);
     localStorage.setItem('user_info', JSON.stringify(r.user_info));
@@ -60,7 +65,7 @@ export function AuthPage() {
   return (
     <div className="ap">
       <aside className="ap-side" aria-hidden="true">
-        <a className="ap-brand ap-brand--light" href="/" tabIndex={-1}><img src="/static/img/icon-192.png" alt="" width="34" height="34" />NovaPOS</a>
+        <a className="ap-brand ap-brand--light" href="/" tabIndex={-1}><img src="/static/img/icon-192.png?v=2" alt="" width="34" height="34" />NovaPOS</a>
         <div className="ap-side__body">
           <h2>{t.sideTitle}</h2>
           <ul>
@@ -77,7 +82,7 @@ export function AuthPage() {
 
       <div className="ap-main">
         <header className="ap-top">
-          <a className="ap-brand ap-brand--mob" href="/"><img src="/static/img/icon-192.png" alt="" width="32" height="32" />NovaPOS</a>
+          <a className="ap-brand ap-brand--mob" href="/"><img src="/static/img/icon-192.png?v=2" alt="" width="32" height="32" />NovaPOS</a>
           <a className="ap-home" href="/"><i className="fa-solid fa-arrow-left" aria-hidden="true" />{t.home}</a>
           <div className="ap-tools">
             <div className="ap-seg" role="group" aria-label={t.langLabel}>
@@ -92,7 +97,7 @@ export function AuthPage() {
         </header>
 
         <main className="ap-body">
-          <div className="ap-panel">
+          <div className={`ap-panel${register ? ' ap-panel--reg' : ''}`}>
             {register ? <RegisterForm t={t} lang={lang} /> : <LoginForm t={t} lang={lang} />}
           </div>
         </main>
@@ -142,7 +147,7 @@ function LoginForm({ t, lang }: { t: Dict; lang: Lang }) {
       const r = mode === 'pwd'
         ? await api<TokenResp>('/api/auth/login', 'POST', { username: u, password: pwd })
         : await api<TokenResp>('/api/auth/login-pin', 'POST', { username: u, pin_code: pin });
-      saveAndGo(r);
+      await saveAndGo(r, mode === 'pin' ? pin : undefined);
     } catch (e) {
       fail(errorText(e, t, lang, t.errGeneric));
     }
@@ -311,7 +316,7 @@ function RegisterForm({ t, lang }: { t: Dict; lang: Lang }) {
         store_name: f.store.trim(), full_name: f.name.trim(), phone: f.phone.replace(/\s/g, '') || null,
         username: f.user, password: f.pwd, pin_code: f.pin,
       });
-      saveAndGo(r);
+      await saveAndGo(r, f.pin);
     } catch (x) {
       const m = errorText(x, t, lang, t.errSave);
       const raw = x instanceof ApiError ? x.message : '';

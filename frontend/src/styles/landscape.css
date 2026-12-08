@@ -1,0 +1,107 @@
+/* ═══ Yotqizilgan telefon (gorizontal holat) ═══
+   Telefon yotqizilsa (balandlik ≤ 500px, kenglik ≥ 560px) — planshet ko'rinishi: chapda yon menyu,
+   kassa ikki ustun, oynalar markazda. Bu fayl uni PAST ekranga moslaydi: hamma narsa ixcham,
+   kesilgan (chelka) chetlar va pastki "home" chizig'i hisobga olinadi.
+   Media query'lar tokens.css / useBreakpoint.ts dagi PHONE_LANDSCAPE_MQ bilan bir xil.
+   ":root" — sahifalarning o'z CSS'i keyinroq yuklansa ham shu qoidalar ustun bo'lsin. */
+
+@media (orientation: landscape) and (max-height: 500px) {
+
+  /* ── Yon menyu: ixcham, ekran chetidagi kesik (chelka) bilan ── */
+  :root .sidebar {
+    width: calc(72px + env(safe-area-inset-left, 0px)); padding: 6px 0 calc(6px + env(safe-area-inset-bottom, 0px));
+    padding-left: env(safe-area-inset-left, 0px);
+    overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  }
+  :root .sidebar::-webkit-scrollbar { display: none; }
+  :root .sidebar__brand { display: none; }
+  :root .sidebar__links { flex: none; overflow: visible; gap: 2px; padding: 0 6px; }
+  :root .sidebar__links .nav-item { height: 44px; gap: 2px; padding: 0 2px; border-radius: 10px; }
+  :root .sidebar__links .nav-item i { font-size: 17px; }
+  :root .sidebar__links .nav-item__label { font-size: 9.5px; }
+  :root .sidebar__foot { margin-top: auto; gap: 2px; padding: 6px 6px 0; }
+  :root .sidebar__btn { width: 40px; height: 34px; font-size: 15px; border-radius: 10px; }
+
+  /* Kontent: o'ng chetdagi kesik va pastki "home" chizig'i ostiga kirmasin */
+  :root .shell__main {
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  :root .offline-bar, :root .update-bar { padding-top: 4px; padding-bottom: 4px; }
+  :root .update-bar button { min-height: 28px; }
+
+  /* ── Sahifa sarlavhasi va tanasi ── */
+  :root .ui-page__head { padding: 8px 12px; gap: 8px; }
+  :root .ui-page__titlerow { min-height: 36px; gap: 6px 10px; }
+  :root .ui-page__title { font-size: var(--fs-lg); }
+  :root .ui-page__sub { font-size: var(--fs-xs); margin-top: 0; }
+  :root .ui-page__body { padding: 12px; }
+  :root .ui-btn { min-height: 40px; padding: 0 var(--s4); }
+  :root .ui-btn--lg { min-height: 46px; font-size: var(--fs-md); }
+  :root .ui-input { height: 42px; }
+  :root .ui-empty { padding: var(--s4); }
+  :root .ui-empty__icon { font-size: 30px; margin-bottom: var(--s2); }
+
+  /* ── Oynalar: deyarli butun balandlik, ixcham chetlar ── */
+  :root .ui-modal-backdrop {
+    padding: 8px calc(12px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) calc(12px + env(safe-area-inset-left, 0px));
+  }
+  :root .ui-modal { max-height: 100%; border-radius: var(--r-lg); padding-bottom: 0; }
+  :root .ui-modal__head { padding: 10px 16px 4px; }
+  :root .ui-modal__title { font-size: var(--fs-md); }
+  :root .ui-modal__body { padding: 4px 16px 12px; gap: 10px; overscroll-behavior: contain; }
+  :root .ui-modal__foot { padding: 8px 16px 10px; }
+  :root .ui-modal__foot > * { min-width: 120px; }
+  :root .ui-modal.co-sheet { min-height: 0; height: 100%; max-width: 640px; }
+  :root .co-pay { grid-template-columns: 1fr; }
+  :root .co-pay__pad { display: none; }
+  :root .co-methods button { min-height: 46px; flex-direction: row; gap: 6px; }
+  :root .co-methods button i { font-size: 15px; }
+  :root .co-total, :root .co-change { padding: 8px 12px; }
+  :root .co-total b, :root .co-total__row--pay b { font-size: var(--fs-xl); }
+  :root .wm-display__value { font-size: 28px; }
+  :root .numpad__key { min-height: 44px; font-size: 19px; }
+  :root .ui-select-sheet, :root .ui-select-sheet-backdrop { max-height: 100%; }
+  :root .ui-toast-region { top: 8px; }
+
+  /* ── Kassa ── */
+  :root .pos__bar { padding: 6px 10px; gap: 6px; }
+  :root .pos-search__input { height: 40px; }
+  :root .pos-search__cam { width: 40px; height: 40px; font-size: 16px; }
+  :root .sh-chip { height: 40px; padding: 0 12px; }
+  :root .pos__pending { height: 40px; }
+  :root .pos-search__list { max-height: 55vh; }
+  :root .pos-chips { padding: 4px 10px; }
+  :root .pos-chip { min-height: 32px; padding: 0 12px; }
+  :root .pos__products { padding: var(--s3); }
+  :root .pos-cats { top: calc(-1 * var(--s3)); margin: calc(-1 * var(--s3)) calc(-1 * var(--s3)) var(--s2); padding: 6px var(--s3); gap: 6px; }
+  :root .pos-cats button { min-height: 34px; padding: 0 12px; }
+  :root .pos-grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+  :root .pos-card { min-height: 66px; padding: 8px 10px; gap: 4px; }
+  :root .pos-card__name, :root .pos-card__price { font-size: var(--fs-sm); }
+  :root .pos-cart { width: clamp(280px, 38vw, 360px); }
+  :root .pos-cart__head { padding: 6px 12px; min-height: 52px; }
+  :root .pos-cart__head h2 { font-size: var(--fs-md); }
+  :root .pos-ctools__btn, :root .pos-ctools__held { height: 34px; }
+  :root .pos-ctools__btn { width: 34px; }
+  :root .pos-line { min-height: 46px; }
+  :root .pos-line__main { padding: 4px 8px; }
+  :root .pos-line__name { font-size: 13.5px; }
+  :root .pos-qty button, :root .pos-qty input { height: 32px; }
+  :root .pos-cart__foot { padding: 6px 10px; gap: 8px; }
+  :root .pos-pay__row b { font-size: 21px; }
+  :root .pos-pay__btn { min-width: 112px; min-height: 44px; }
+  :root .pos-kbd { display: none; }
+  :root .pos-added { bottom: 8px; }
+
+  /* ── Boshqa sahifalar: kartalar va filtrlar ixchamroq ── */
+  :root .pf-card, :root .st-card, :root .rp-card { padding: var(--s4); }
+  :root .au-filters { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  :root .cust-row { min-height: 64px; }
+  :root .cu-ledger-sum b { font-size: 18px; }
+}
+
+/* Kirish sahifasi (menyusiz): yotqizilganda kesik chetlar */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root .ap { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+}

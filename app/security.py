@@ -167,3 +167,9 @@ def client_ip(request: Request) -> str:
 def revoke_sessions(employee) -> None:
     """Xodimning barcha tokenlarini bekor qilish (keyingi so'rovda 401)."""
     employee.token_version = int(employee.token_version or 0) + 1
+    # Ro'yxatdagi qurilmalar ham bekor (ular baribir token_version bo'yicha ishlamay qoladi)
+    from sqlalchemy.orm import object_session
+    db = object_session(employee)
+    if db is not None and employee.id is not None:
+        from app import sessions
+        sessions.revoke(db, employee.id)

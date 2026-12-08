@@ -16,8 +16,14 @@ body {
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
-  height: 100dvh;
+  height: var(--app-full);
 }
+/* iPhone bosh ekran ilovasi: sahifa ekranga mahkam, tepaga surilib ketmaydi */
+/* inset:0 emas: iOS'ning "qisqa" ko'rinish maydoniga bog'lanib qolmaslik uchun balandlik aniq beriladi.
+   transform — body'ni position:fixed elementlar (pastki menyu, oynalar) uchun asos qiladi:
+   ular iOS'ning noto'g'ri viewport'iga emas, butun ekran balandligidagi body'ga yopishadi. */
+html.ios-pwa { position: fixed; top: 0; left: 0; width: 100%; height: var(--app-full); overflow: hidden; }
+html.ios-pwa body { position: fixed; top: 0; left: 0; width: 100%; height: var(--app-full); transform: translateZ(0); }
 /* iOS: 16px dan kichik maydonda sahifa kattalashib ketmasin */
 input, textarea, select, button { font: inherit; color: inherit; }
 input, textarea, select { font-size: 16px; }
@@ -31,8 +37,6 @@ h1, h2, h3, p { margin: 0; }
 ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 
-@view-transition { navigation: auto; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: 140ms; }
 
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;

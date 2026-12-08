@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
+import { AppLockGate } from '@/components/AppLock';
 import { ConfirmProvider, ToastProvider } from '@/components/ui';
 import { AuthPage } from '@/pages/auth/AuthPage';
 import { CustomersPage } from '@/pages/customers/CustomersPage';
@@ -9,6 +10,7 @@ import { PosPage } from '@/pages/pos/PosPage';
 import { SuperDashboard } from '@/pages/superadmin/SuperDashboard';
 import { SuperRequests } from '@/pages/superadmin/SuperRequests';
 import { SuperStores } from '@/pages/superadmin/SuperStores';
+import { SuperCatalog } from '@/pages/superadmin/SuperCatalog';
 import { getUser, isAdmin } from '@/lib/auth';
 import { ReportsPage } from '@/pages/reports/ReportsPage';
 import { SalesPage } from '@/pages/sales/SalesPage';
@@ -44,7 +46,7 @@ export function App() {
             {/* Kirish sahifalari — menyusiz */}
             <Route path="/login" element={<AuthPage />} />
             <Route path="/register" element={<AuthPage />} />
-            <Route element={<AppShell><Outlet /></AppShell>}>
+            <Route element={<AppLockGate><AppShell><Outlet /></AppShell></AppLockGate>}>
               <Route path="/pos" element={<PosPage />} />
               <Route path="/customers" element={<CustomersPage />} />
               <Route path="/customers/:id" element={<CustomerHistoryPage />} />
@@ -63,6 +65,7 @@ export function App() {
               <Route path="/superadmin" element={<SuperOnly><SuperDashboard /></SuperOnly>} />
               <Route path="/superadmin/stores" element={<SuperOnly><SuperStores /></SuperOnly>} />
               <Route path="/superadmin/requests" element={<SuperOnly><SuperRequests /></SuperOnly>} />
+              <Route path="/superadmin/catalog" element={<SuperOnly><SuperCatalog /></SuperOnly>} />
               <Route path="*" element={<Navigate to={getUser()?.role === 'super_admin' ? '/superadmin' : '/pos'} replace />} />
             </Route>
           </Routes>

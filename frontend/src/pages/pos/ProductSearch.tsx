@@ -7,7 +7,8 @@ interface Props {
   onPick: (p: Product) => void;
   /** Aniq kod (PLU/shtrix-kod) topilmasa — serverdan qidirish */
   onCode: (code: string) => void;
-  onCamera: () => void;
+  /** Bo'lsa — qidiruv yonida alohida kamera tugmasi */
+  onCamera?: () => void;
   placeholder?: string;
 }
 export interface SearchHandle { focus: () => void }
@@ -52,9 +53,11 @@ export const ProductSearch = forwardRef<SearchHandle, Props>(function ProductSea
                aria-label="Mahsulot qidirish" autoComplete="off" role="combobox" aria-expanded={results.length > 0}
                aria-controls="pos-search-list" aria-activedescendant={results[active] ? `ps-${results[active].id}` : undefined}
                onChange={(e) => { setQ(e.target.value); setActive(0); }} onKeyDown={onKeyDown} />
-        <button type="button" className="pos-search__cam" onClick={onCamera} aria-label="Kamera bilan skanerlash" title="Kamera bilan skanerlash">
-          <i className="fa-solid fa-camera" aria-hidden="true" />
-        </button>
+        {onCamera && (
+          <button type="button" className="pos-search__cam" onClick={onCamera} aria-label="Kamera bilan skanerlash" title="Kamera bilan skanerlash">
+            <i className="fa-solid fa-camera" aria-hidden="true" />
+          </button>
+        )}
       </div>
       {results.length > 0 && (
         <ul id="pos-search-list" className="pos-search__list" role="listbox">

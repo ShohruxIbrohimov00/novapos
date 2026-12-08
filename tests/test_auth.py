@@ -78,6 +78,18 @@ def test_login_pin_wrong(client, owner):
     assert r.status_code == 401
 
 
+def test_verify_pin_unlock(client, owner):
+    """Ilova qulfi: joriy foydalanuvchi PIN'i tasdiqlanadi, yangi sessiya ochilmaydi."""
+    before = owner.get("/api/auth/sessions").json()
+    assert owner.post("/api/auth/verify-pin", {"pin_code": "2580"}).status_code == 200
+    assert owner.post("/api/auth/verify-pin", {"pin_code": "9999"}).status_code == 400
+    assert len(owner.get("/api/auth/sessions").json()) == len(before)
+
+
+def test_verify_pin_requires_token(client):
+    assert client.post("/api/auth/verify-pin", json={"pin_code": "2580"}).status_code in (401, 403)
+
+
 def test_me_requires_token(client):
     assert client.get("/api/auth/me").status_code in (401, 403)
 

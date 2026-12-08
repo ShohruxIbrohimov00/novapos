@@ -6,12 +6,14 @@ import { logout } from '@/lib/session';
 import { getPrinterSettings } from '@/lib/printer';
 import { getScaleSettings } from '@/lib/scale';
 import { useAsync } from '@/lib/useAsync';
-import { useBreakpoint } from '@/lib/useBreakpoint';
+import { useBreakpoint, usePhoneLandscape } from '@/lib/useBreakpoint';
+import { useInstall } from '@/lib/install';
 import { Page, useConfirm, useToast } from '@/components/ui';
 import { Profile, StoreSection } from './Account';
 import { Employees } from './Employees';
 import { Printer } from './Printer';
 import { Scale } from './Scale';
+import { Install } from './Install';
 import { Subscription } from './Subscription';
 import { System } from './System';
 import type { Employee, Me, StoreInfo } from './types';
@@ -21,7 +23,7 @@ import '../sales/sales.css';
 import '../reports/reports.css';
 import './settings.css';
 
-type Sec = 'profile' | 'store' | 'staff' | 'subscription' | 'printer' | 'scale' | 'system';
+type Sec = 'profile' | 'store' | 'staff' | 'subscription' | 'printer' | 'scale' | 'install' | 'system';
 
 interface Item { key: Sec; icon: string; title: string; sub?: string; tone?: 'danger' | 'warning' }
 
@@ -42,6 +44,9 @@ export function SettingsPage() {
   const toast = useToast();
   const confirm = useConfirm();
   const desktop = useBreakpoint() === 'desktop';
+  // Kompyuter va yotqizilgan telefon: chapda bo'limlar, o'ngda tanlangan bo'lim (yonma-yon)
+  const landscape = usePhoneLandscape();
+  const split = desktop || landscape;
   const admin = isAdmin();
   const me = useAsync(() => api<Me>('/api/auth/me'));
   const store = useAsync(() => (admin ? api<StoreInfo>('/api/stores/me') : Promise.resolve(null)));
@@ -55,6 +60,7 @@ export function SettingsPage() {
   const cashiers = (staff.data ?? []).filter((e) => e.role === 'sotuvchi' && e.is_active).length;
   const pr = getPrinterSettings();
   const sc = getScaleSettings();
+  const inst = useInstall();
 
   const items: Item[] = useMemo(() => {
     const own: Item[] = [
@@ -72,18 +78,22 @@ export function SettingsPage() {
     const device: Item[] = [
       { key: 'printer', icon: 'fa-print', title: 'Chek printer', sub: PRINTER_LABEL[pr.method ?? 'auto'] ?? String(pr.method) },
       { key: 'scale', icon: 'fa-scale-balanced', title: 'Tarozi shtrix-kodi', sub: sc.enabled ? `Yoqilgan · ${sc.prefixes}` : "O'chirilgan" },
+      {
+        key: 'install', icon: 'fa-mobile-screen-button', title: "Ilovani o'rnatish",
+        sub: inst.installed ? "O'rnatilgan" : "Ekranga qo'shish — oflayn ham ishlaydi",
+      },
       { key: 'system', icon: 'fa-sliders', title: 'Tizim', sub: "Til, tungi rejim, oflayn sotuvlar, kesh" },
     ];
     return [...own, ...shop, ...device];
-  }, [admin, user?.full_name, store.data?.name, staff.data, cashiers, days, pr.method, sc.enabled, sc.prefixes]);
+  }, [admin, user?.full_name, store.data?.name, staff.data, cashiers, days, pr.method, sc.enabled, sc.prefixes, inst.installed]);
 
   const groups: { title: string; keys: Sec[] }[] = admin
-    ? [{ title: 'Men', keys: ['profile'] }, { title: "Do'kon", keys: ['store', 'staff', 'subscription'] }, { title: 'Shu qurilma', keys: ['printer', 'scale', 'system'] }]
-    : [{ title: 'Men', keys: ['profile'] }, { title: 'Shu qurilma', keys: ['printer', 'scale', 'system'] }];
+    ? [{ title: 'Men', keys: ['profile'] }, { title: "Do'kon", keys: ['store', 'staff', 'subscription'] }, { title: 'Shu qurilma', keys: ['install', 'printer', 'scale', 'system'] }]
+    : [{ title: 'Men', keys: ['profile'] }, { title: 'Shu qurilma', keys: ['install', 'printer', 'scale', 'system'] }];
 
   // Sotuvchi do'kon bo'limlariga havola bilan kirsa — profilga
   const allowed = items.some((i) => i.key === sec);
-  const active: Sec | null = sec && allowed ? sec : desktop ? 'profile' : null;
+  const active: Sec | null = sec && allowed ? sec : split ? 'profile' : null;
 
   const out = async () => {
     if (!(await confirm({ title: 'Tizimdan chiqish', message: 'Kassadan chiqmoqchimisiz?', confirmText: 'Chiqish', danger: true }))) return;
@@ -98,6 +108,7 @@ export function SettingsPage() {
     subscription: <Subscription me={me.data} onChanged={me.reload} />,
     printer: <Printer />,
     scale: <Scale />,
+    install: <Install />,
     system: <System />,
   };
 
@@ -115,7 +126,7 @@ export function SettingsPage() {
               const it = items.find((i) => i.key === k)!;
               return (
                 <li key={k}>
-                  <Link to={`/settings/${k}`} replace={desktop} className={`st-item${active === k ? ' is-active' : ''}`} aria-current={active === k ? 'page' : undefined}>
+                  <Link to={`/settings/${k}`} replace={split} className={`st-item${active === k ? ' is-active' : ''}`} aria-current={active === k ? 'page' : undefined}>
                     <span className="st-item__ico" aria-hidden="true"><i className={`fa-solid ${it.icon}`} /></span>
                     <span className="st-item__main">
                       <b>{it.title}</b>
@@ -134,7 +145,7 @@ export function SettingsPage() {
   );
 
   // Telefon/planshet: bo'lim tanlangan — faqat u (orqaga — ro'yxat)
-  if (!desktop && active) {
+  if (!split && active) {
     const it = items.find((i) => i.key === active)!;
     return (
       <Page title={it.title} titleHidden toolbar={
@@ -150,8 +161,8 @@ export function SettingsPage() {
 
   return (
     <Page title="Sozlamalar" titleHidden>
-      {desktop ? (
-        <div className="st-split">
+      {split ? (
+        <div className={`st-split${landscape ? ' st-split--land' : ''}`}>
           {list}
           <div className="st-detail">{active && content[active]}</div>
         </div>
