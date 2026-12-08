@@ -159,6 +159,7 @@
 .dv__main b { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; font-size: var(--fs-sm); }
 .dv__main small { color: var(--text3); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .dv__tag { padding: 1px 8px; border-radius: 999px; background: var(--primary-s); color: var(--primary); font-size: 11px; font-weight: 800; }
+.dv__tag--pin { margin-left: 6px; background: var(--surface2); color: var(--text2); }
 .dv__empty { margin: 0; color: var(--text3); font-size: var(--fs-sm); text-align: center; padding: var(--s2) 0; }
 
 /* Yotqizilgan telefon: chapda ixcham bo'limlar ro'yxati (o'zi aylanadi), o'ngda tanlangan bo'lim */

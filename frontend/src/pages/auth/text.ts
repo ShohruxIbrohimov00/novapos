@@ -63,6 +63,13 @@ const uz = {
   errPin: 'PIN kamida 4 ta raqam',
   errNetwork: "Server bilan aloqa yo'q. Internetni tekshirib, qayta urining.",
   errGeneric: "Kirib bo'lmadi. Qayta urining.",
+  pinLead: 'PIN kodingizni kiriting',
+  chooseUser: 'Kim kiryapti?',
+  usePassword: 'Login va parol bilan kirish',
+  usePin: 'PIN kod bilan kirish',
+  forgetHere: "Bu qurilmadan o'chirish",
+  forgetAsk: "Bu qurilmada PIN bilan kirish o'chirilsinmi? Keyingi safar login va parol kerak bo'ladi.",
+  appNote: 'Ilovada birinchi marta login va parol bilan kirasiz. Keyingi safar shu qurilmada PIN kod yetarli.',
 
   regTitle: "Do'kon ochish",
   regLead: "30 kun bepul. Ikki qadam, bir daqiqa.",
@@ -141,6 +148,13 @@ const ru: Dict = {
   errPin: 'PIN — минимум 4 цифры',
   errNetwork: 'Нет связи с сервером. Проверьте интернет и попробуйте снова.',
   errGeneric: 'Не удалось войти. Попробуйте снова.',
+  pinLead: 'Введите PIN-код',
+  chooseUser: 'Кто входит?',
+  usePassword: 'Войти по логину и паролю',
+  usePin: 'Войти по PIN-коду',
+  forgetHere: 'Удалить с этого устройства',
+  forgetAsk: 'Отключить вход по PIN на этом устройстве? В следующий раз понадобятся логин и пароль.',
+  appNote: 'В приложении первый вход — по логину и паролю. Дальше на этом устройстве достаточно PIN-кода.',
 
   regTitle: 'Открыть магазин',
   regLead: '30 дней бесплатно. Два шага, одна минута.',
@@ -202,6 +216,10 @@ const RU_MESSAGES: [RegExp, string | ((m: RegExpMatchArray) => string)][] = [
   [/^Do'kon nomi bo'sh/, 'Введите название магазина'],
   [/^Ismingizni yozing/, 'Введите ваше имя'],
   [/^Server xatosi/, 'Ошибка сервера. Попробуйте снова.'],
+  [/^PIN noto'g'ri\. Yana (\d+) ta urinish/, (m) => `Неверный PIN. Осталось попыток: ${m[1]}.`],
+  [/^PIN ko'p marta noto'g'ri/, 'PIN введён неверно слишком много раз. Войдите по логину и паролю.'],
+  [/^Bu qurilma eslab qolinmagan/, 'Это устройство не запомнено. Войдите по логину и паролю.'],
+  [/^PIN bilan kirish faqat/, 'Вход по PIN — только в установленном приложении. Войдите по логину и паролю.'],
 ];
 
 export function translateMessage(msg: string, lang: Lang): string {

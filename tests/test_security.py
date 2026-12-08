@@ -29,10 +29,14 @@ def test_lockout_after_wrong_passwords(client):
 
 
 def test_pin_bruteforce_locks(client):
+    """Eslab qolingan qurilmada ham 5 xato PIN — qurilma unutiladi va hisob vaqtincha bloklanadi."""
     u, _ = _reg(client)
+    dev = client.post("/api/auth/login", json=dict(username=u, password="Parol12345", remember_device=True)).json()["device"]
+    body = lambda pin: dict(device_id=dev["id"], device_secret=dev["secret"], pin_code=pin)  # noqa: E731
     for pin in ("0001", "0002", "0003", "0004", "0005"):
-        client.post("/api/auth/login-pin", json=dict(username=u, pin_code=pin))
-    assert client.post("/api/auth/login-pin", json=dict(username=u, pin_code="2580")).status_code == 429
+        client.post("/api/auth/device-login", json=body(pin))
+    assert client.post("/api/auth/device-login", json=body("2580")).status_code == 401      # qurilma unutildi
+    assert client.post("/api/auth/login", json=dict(username=u, password="Parol12345")).status_code == 429
 
 
 def test_success_resets_counter(client):

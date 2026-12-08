@@ -104,6 +104,20 @@
 .ap-who__name { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
 .ap-link { border: 0; background: none; padding: 8px; color: var(--primary); font: 700 14px/1 inherit; cursor: pointer; border-radius: 6px; }
 .ap-link:hover { text-decoration: underline; }
+.ap-link--muted { color: var(--text3); font-weight: 600; }
+.ap-who__store { display: block; margin-top: 2px; color: var(--text3); font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+
+/* Shu qurilmada eslab qolingan xodimlar (umumiy planshet) */
+.ap-users { display: flex; gap: 8px; overflow-x: auto; padding: 2px; scrollbar-width: none; }
+.ap-users::-webkit-scrollbar { display: none; }
+.ap-users__item {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 0 0 auto; width: 84px; padding: 10px 6px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); cursor: pointer;
+  font: 600 13px/1.2 inherit;
+}
+.ap-users__item[aria-checked='true'] { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-s); }
+.ap-users__name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-links { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px; }
 
 .ap-eye {
   width: 44px; height: 44px; border: 0; border-radius: 8px; background: none; color: var(--text3); cursor: pointer; font-size: 16px;

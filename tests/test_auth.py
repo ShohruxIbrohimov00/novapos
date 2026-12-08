@@ -67,15 +67,66 @@ def test_login_is_case_insensitive(client, owner):
     assert r.status_code == 200
 
 
-def test_login_pin(client, owner):
+def _device(client, username, password="pass1234"):
+    """O'rnatilgan ilovadan kirish — qurilma eslab qolinadi."""
+    r = client.post("/api/auth/login", json={"username": username, "password": password, "remember_device": True})
+    assert r.status_code == 200, r.text
+    return r.json()["device"]
+
+
+def _pin_login(client, dev, pin):
+    return client.post("/api/auth/device-login", json={"device_id": dev["id"], "device_secret": dev["secret"], "pin_code": pin})
+
+
+def test_old_pin_login_disabled(client, owner):
+    """Login + PIN istalgan joydan — endi yo'q (PIN faqat eslab qolingan qurilmada)."""
     r = client.post("/api/auth/login-pin", json={"username": owner.info["username"], "pin_code": "2580"})
+    assert r.status_code == 410
+
+
+def test_browser_login_does_not_remember_device(client, owner):
+    r = client.post("/api/auth/login", json={"username": owner.info["username"], "password": "pass1234"})
+    assert r.status_code == 200 and "device" not in r.json()
+
+
+def test_device_pin_login(client, owner):
+    dev = _device(client, owner.info["username"])
+    r = _pin_login(client, dev, "2580")
     assert r.status_code == 200, r.text
     assert r.json()["access_token"]
 
 
-def test_login_pin_wrong(client, owner):
-    r = client.post("/api/auth/login-pin", json={"username": owner.info["username"], "pin_code": "9999"})
-    assert r.status_code == 401
+def test_device_pin_wrong(client, owner):
+    dev = _device(client, owner.info["username"])
+    r = _pin_login(client, dev, "9999")
+    assert r.status_code == 401 and r.json()["code"] == "PIN_WRONG"
+
+
+def test_device_wrong_secret_never_checks_pin(client, owner):
+    dev = _device(client, owner.info["username"])
+    r = _pin_login(client, {"id": dev["id"], "secret": "x" * 43}, "2580")
+    assert r.status_code == 401 and r.json()["code"] == "DEVICE_UNKNOWN"
+
+
+def test_device_forgotten_after_5_wrong_pins(client, owner):
+    dev = _device(client, owner.info["username"])
+    for _ in range(5):
+        _pin_login(client, dev, "0000")
+    db_row = _pin_login(client, dev, "2580").json()
+    assert db_row["code"] in ("DEVICE_UNKNOWN",) or "daqiqa" in db_row["detail"]
+
+
+def test_device_forget(client, owner):
+    dev = _device(client, owner.info["username"])
+    assert client.post("/api/auth/device/forget", json={"device_id": dev["id"], "device_secret": dev["secret"]}).status_code == 200
+    assert _pin_login(client, dev, "2580").json()["code"] == "DEVICE_UNKNOWN"
+
+
+def test_verify_pin_enrolls_device(client, owner):
+    """Yangilanishdan oldin kirilgan ilova: qulf ochilganda qurilma eslab qolinadi."""
+    r = owner.post("/api/auth/verify-pin", {"pin_code": "2580", "remember_device": True})
+    assert r.status_code == 200 and r.json()["device"]["id"]
+    assert _pin_login(client, r.json()["device"], "2580").status_code == 200
 
 
 def test_verify_pin_unlock(client, owner):
@@ -113,10 +164,13 @@ def test_change_password_wrong_old(owner):
 
 
 def test_change_pin(client, owner):
+    other = _device(client, owner.info["username"])
     r = owner.post("/api/auth/change-pin", {"old_pin": "2580", "new_pin": "2468"})
     assert r.status_code == 200, r.text
-    ok = client.post("/api/auth/login-pin", json={"username": owner.info["username"], "pin_code": "2468"})
-    assert ok.status_code == 200
+    # Boshqa qurilma PIN bilan endi kira olmaydi — parol kerak
+    assert _pin_login(client, other, "2468").json()["code"] == "DEVICE_UNKNOWN"
+    dev = _device(client, owner.info["username"])
+    assert _pin_login(client, dev, "2468").status_code == 200
 
 
 def test_inactive_employee_cannot_login(client, owner):

@@ -804,6 +804,28 @@ class AuthSession(Base):
     user_agent   = Column(String(300), nullable=True)
     label        = Column(String(100), nullable=True)                       # masalan "SuperAdmin (support)"
     revoked_at   = Column(DateTime, nullable=True)
+    device_id    = Column(String(32), nullable=True, index=True)            # ishonchli qurilmadan (PIN) kirilgan bo'lsa
+
+
+class TrustedDevice(Base):
+    """O'rnatilgan ilova (PWA) — eslab qolingan qurilma: shu qurilmada PIN bilan kirish mumkin.
+    Birinchi kirish login+parol bilan; server qurilmaga 256-bit maxfiy kalit beradi (bazada faqat SHA-256 xeshi).
+    PIN bilan kirish = qurilma kaliti + PIN: kalitsiz (boshqa joydan) PIN'ni taxmin qilib bo'lmaydi.
+    Bekor bo'ladi: revoked_at; xodimning token_version'i o'zgarsa (parol/PIN almashdi, hamma qurilmadan chiqish);
+    shu qurilmada ketma-ket MAX_PIN_FAILS marta xato PIN."""
+    __tablename__ = "trusted_devices"
+
+    id            = Column(String(32), primary_key=True)                    # uuid4().hex — ochiq identifikator
+    employee_id   = Column(Integer, ForeignKey("employees.id", ondelete="CASCADE"), nullable=False, index=True)
+    secret_hash   = Column(String(64), nullable=False)                      # sha256(secret) hex
+    token_version = Column(Integer, nullable=False, default=0)              # yaratilgandagi employee.token_version
+    label         = Column(String(100), nullable=True)                      # "iPhone · Ilova"
+    pin_fails     = Column(Integer, nullable=False, default=0)
+    created_at    = Column(DateTime, nullable=False, default=now_tashkent)
+    last_used_at  = Column(DateTime, nullable=True)
+    revoked_at    = Column(DateTime, nullable=True)
+
+    employee      = relationship("Employee")
 
 
 # ============================================

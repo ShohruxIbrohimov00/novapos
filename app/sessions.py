@@ -27,14 +27,15 @@ def _now():
 
 
 def create_session(db: Session, employee: models.Employee, request: Optional[Request],
-                   label: Optional[str] = None) -> str:
+                   label: Optional[str] = None, device_id: Optional[str] = None) -> str:
     from app import security
     sid = uuid.uuid4().hex
     ip = security.client_ip(request) if request is not None else None
     ua = (request.headers.get("user-agent") or "")[:300] if request is not None else None
     now = _now()
     db.add(models.AuthSession(id=sid, employee_id=employee.id, created_at=now, last_seen_at=now,
-                              ip=(ip or "")[:64] or None, user_agent=ua or None, label=label))
+                              ip=(ip or "")[:64] or None, user_agent=ua or None, label=label,
+                              device_id=device_id))
     db.commit()
     return sid
 
