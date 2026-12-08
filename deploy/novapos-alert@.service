@@ -1,0 +1,8 @@
+# Boshqa xizmat yiqilganda Telegram'ga xabar: xizmatga  OnFailure=novapos-alert@%n.service
+[Unit]
+Description=NovaPOS: %i ishlamadi — Telegram xabari
+
+[Service]
+Type=oneshot
+User=novapos
+ExecStart=/usr/bin/python3 -I /opt/novapos/deploy/monitor.py --event "%i xizmati xato bilan tugadi (journalctl -u %i)"

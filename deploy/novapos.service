@@ -5,7 +5,9 @@
 # Loglar:  journalctl -u novapos -f
 [Unit]
 Description=NovaPOS
-After=network.target
+After=network.target postgresql.service
+Wants=postgresql.service
+OnFailure=novapos-alert@%n.service
 
 [Service]
 User=novapos

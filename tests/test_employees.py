@@ -102,7 +102,9 @@ def test_reset_pin(client, owner):
     r = _create(owner)
     eid, uname = r.json()["id"], r.json()["username"]
     assert owner.post(f"/api/employees/{eid}/reset-pin", {"new_pin": "7391"}).status_code == 200
-    assert client.post("/api/auth/login-pin", json={"username": uname, "pin_code": "7391"}).status_code == 200
+    dev = client.post("/api/auth/login", json={"username": uname, "password": "pass1234", "remember_device": True}).json()["device"]
+    r = client.post("/api/auth/device-login", json={"device_id": dev["id"], "device_secret": dev["secret"], "pin_code": "7391"})
+    assert r.status_code == 200, r.text
 
 
 def test_reset_pin_non_digits(owner):

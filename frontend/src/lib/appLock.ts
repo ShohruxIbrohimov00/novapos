@@ -7,6 +7,7 @@
 // tuzlangan xeshi (PBKDF2) saqlanadi va internet bo'lmaganda shu bilan tekshiriladi.
 import { getToken, getUser } from './auth';
 import { isImpersonating } from './session';
+import { isStandalone as standalone } from './trustedDevice';
 
 const UNLOCKED = 'nova_unlocked';          // sessionStorage
 const LOCAL = 'nova_pin_lock_v1';          // localStorage: { user, salt, hash, len }
@@ -14,14 +15,6 @@ const FAILS = 'nova_pin_lock_fails';       // localStorage: internetsiz ketma-ke
 export const MAX_OFFLINE_FAILS = 5;
 
 interface LocalPin { user: string; salt: string; hash: string; len: number }
-
-function standalone(): boolean {
-  try {
-    return (navigator as Navigator & { standalone?: boolean }).standalone === true
-      || window.matchMedia('(display-mode: standalone)').matches
-      || window.matchMedia('(display-mode: fullscreen)').matches;
-  } catch { return false; }
-}
 
 function tokenValid(): boolean {
   const t = getToken();

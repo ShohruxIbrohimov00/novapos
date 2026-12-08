@@ -4,12 +4,18 @@ import { api, ApiError } from '@/lib/api';
 import { hasKeyboard } from '@/lib/device';
 import { forgetPin, markUnlocked, rememberPin } from '@/lib/appLock';
 import { passwordProblem, pinProblem } from '@/lib/passwordRules';
+import { isStandalone, listDevices, removeDevice, saveDevice, type DeviceCred } from '@/lib/trustedDevice';
 import { useTheme } from '@/lib/theme';
 import { Button, Field } from '@/components/ui';
 import { formatPhone, phoneComplete, suggestUsername, TEXT, translateMessage, useLang, type Dict, type Lang } from './text';
 import './auth.css';
 
-interface TokenResp { access_token: string; user_info: { username: string; role: string } & Record<string, unknown> }
+interface TokenResp {
+  access_token: string;
+  user_info: { username: string; role: string } & Record<string, unknown>;
+  /** Faqat o'rnatilgan ilovadan (remember_device) — shu qurilmada keyin PIN bilan kirish uchun */
+  device?: { id: string; secret: string };
+}
 
 async function saveAndGo(r: TokenResp, pin?: string) {
   // Yangi kirish — shu ilova jarayonida qulf so'ralmaydi; PIN bilan kirilgan bo'lsa — internetsiz ochish uchun eslab qolinadi
@@ -109,10 +115,14 @@ export function AuthPage() {
 /* ═══════════════════════ KIRISH ═══════════════════════ */
 
 function LoginForm({ t, lang }: { t: Dict; lang: Lang }) {
+  // O'rnatilgan ilova: shu qurilmada eslab qolingan xodimlar — PIN bilan. Brauzer: faqat login + parol.
+  const app = useMemo(isStandalone, []);
+  const [devs, setDevs] = useState<DeviceCred[]>(listDevices);
+  const [who, setWho] = useState<DeviceCred | null>(() => devs[0] ?? null);
+  const [mode, setMode] = useState<'pwd' | 'pin'>(devs.length ? 'pin' : 'pwd');
   const remembered = useMemo(savedUser, []);
-  const [mode, setMode] = useState<'pwd' | 'pin'>(remembered ? 'pin' : 'pwd');
-  const [user, setUser] = useState(remembered);
-  const [editUser, setEditUser] = useState(!remembered);   // eslab qolingan login — chip ko'rinishida
+  const [user, setUser] = useState(devs.length ? '' : remembered);
+  const [editUser, setEditUser] = useState(devs.length ? true : !remembered);   // eslab qolingan login — chip ko'rinishida
   const [pwd, setPwd] = useState('');
   const [show, setShow] = useState(false);
   const [caps, setCaps] = useState(false);
@@ -127,40 +137,147 @@ function LoginForm({ t, lang }: { t: Dict; lang: Lang }) {
   // Fokus: login yo'q bo'lsa — loginga, aks holda parol/PIN'ga (telefonda klaviatura o'zi chiqmasin — faqat PIN tugmalari)
   useEffect(() => {
     if (!hasKeyboard()) return;
-    if (!user) userRef.current?.focus();
-    else if (mode === 'pwd') pwdRef.current?.focus();
-    else pinRef.current?.focus();
-  }, [mode, editUser]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (mode === 'pin') pinRef.current?.focus();
+    else if (!user) userRef.current?.focus();
+    else pwdRef.current?.focus();
+  }, [mode, editUser, who]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fail = (msg: string) => {
     setErr(msg); setBusy(false);
     if (mode === 'pin') { setPin(''); setShake(true); setTimeout(() => setShake(false), 450); if (hasKeyboard()) pinRef.current?.focus(); }
   };
 
-  const submit = async () => {
-    const u = user.trim().toLowerCase();
-    if (!u) { setEditUser(true); setErr(t.errUser); userRef.current?.focus(); return; }
-    if (mode === 'pwd' && !pwd) { setErr(t.errPwd); pwdRef.current?.focus(); return; }
-    if (mode === 'pin' && pin.length < 4) { setErr(t.errPin); return; }
+  const toPassword = (username = '') => {
+    setMode('pwd'); setPin(''); setPwd('');
+    setUser(username); setEditUser(!username);
+  };
+
+  const submitPin = async (p: string) => {
+    if (!who || busy) return;
+    if (p.length < 4) { setErr(t.errPin); return; }
     setBusy(true); setErr(null);
     try {
-      const r = mode === 'pwd'
-        ? await api<TokenResp>('/api/auth/login', 'POST', { username: u, password: pwd })
-        : await api<TokenResp>('/api/auth/login-pin', 'POST', { username: u, pin_code: pin });
-      await saveAndGo(r, mode === 'pin' ? pin : undefined);
+      const r = await api<TokenResp>('/api/auth/device-login', 'POST', { device_id: who.id, device_secret: who.secret, pin_code: p });
+      saveDevice(who, { ...r.user_info, full_name: String(r.user_info.full_name ?? who.full_name), store_name: String(r.user_info.store_name ?? who.store_name ?? '') }, p.length);
+      await saveAndGo(r, p);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'DEVICE_UNKNOWN') {
+        // Qurilma bekor qilingan (parol/PIN almashgan, 5 marta xato, yoki "qurilmalardan chiqarish") — parol bilan
+        removeDevice(who.username, false);
+        const rest = listDevices();
+        setDevs(rest); setWho(rest[0] ?? null);
+        toPassword(who.username);
+        setBusy(false);
+        setErr(errorText(e, t, lang, t.errGeneric));
+        return;
+      }
+      fail(errorText(e, t, lang, t.errGeneric));
+    }
+  };
+
+  const submitPwd = async () => {
+    const u = user.trim().toLowerCase();
+    if (!u) { setEditUser(true); setErr(t.errUser); userRef.current?.focus(); return; }
+    if (!pwd) { setErr(t.errPwd); pwdRef.current?.focus(); return; }
+    setBusy(true); setErr(null);
+    try {
+      const r = await api<TokenResp>('/api/auth/login', 'POST', { username: u, password: pwd, remember_device: app });
+      if (r.device) saveDevice(r.device, { ...r.user_info, full_name: String(r.user_info.full_name ?? ''), store_name: String(r.user_info.store_name ?? '') });
+      await saveAndGo(r);
     } catch (e) {
       fail(errorText(e, t, lang, t.errGeneric));
     }
   };
 
   const press = (k: string) => {
+    if (busy) return;
     setErr(null);
-    if (k === 'del') setPin((p) => p.slice(0, -1));
-    else if (k === 'clr') setPin('');
-    else setPin((p) => (p.length < 8 ? p + k : p));
+    if (k === 'del') { setPin((p) => p.slice(0, -1)); return; }
+    if (k === 'clr') { setPin(''); return; }
+    if (pin.length >= 8) return;
+    const next = pin + k;
+    setPin(next);
+    if (who?.pin_len && next.length === who.pin_len) void submitPin(next);   // PIN uzunligi ma'lum — o'zi tekshiriladi
+  };
+
+  const pick = (d: DeviceCred) => { setWho(d); setPin(''); setErr(null); };
+
+  const forgetHere = () => {
+    if (!who || !window.confirm(t.forgetAsk)) return;
+    removeDevice(who.username);
+    const rest = listDevices();
+    setDevs(rest); setWho(rest[0] ?? null); setPin(''); setErr(null);
+    if (!rest.length) toPassword();
   };
 
   const onPwdKey = (e: KeyboardEvent<HTMLInputElement>) => setCaps(e.getModifierState?.('CapsLock') ?? false);
+
+  if (mode === 'pin' && who) {
+    return (
+      <>
+        <div className="ap-head">
+          <h1>{devs.length > 1 ? t.chooseUser : t.loginTitle}</h1>
+          <p>{t.pinLead}</p>
+        </div>
+
+        <form className="ap-form" onSubmit={(e) => { e.preventDefault(); void submitPin(pin); }} noValidate>
+          {devs.length > 1 ? (
+            <div className="ap-users" role="radiogroup" aria-label={t.chooseUser}>
+              {devs.map((d) => (
+                <button key={d.username} type="button" role="radio" aria-checked={d.username === who.username}
+                        className="ap-users__item" onClick={() => pick(d)}>
+                  <span className="ap-who__av" aria-hidden="true">{(d.full_name || d.username).trim().charAt(0).toUpperCase()}</span>
+                  <span className="ap-users__name">{d.full_name || d.username}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="ap-who">
+              <span className="ap-who__av" aria-hidden="true">{(who.full_name || who.username).trim().charAt(0).toUpperCase()}</span>
+              <span className="ap-who__name">
+                {who.full_name || who.username}
+                {who.store_name && <small className="ap-who__store">{who.store_name}</small>}
+              </span>
+            </div>
+          )}
+
+          <div className="ap-pin">
+            <label htmlFor="ap-pin-input" className="ui-field__label">{t.pin}</label>
+            <div className={`ap-dots${shake ? ' is-shake' : ''}`} onClick={() => hasKeyboard() && pinRef.current?.focus()} aria-hidden="true">
+              {Array.from({ length: Math.max(who.pin_len ?? 4, pin.length) }, (_, i) => <span key={i} className={i < pin.length ? 'on' : ''} />)}
+            </div>
+            {/* Telefonda xato tugmalar ostida ko'rinmay qolmasin — nuqtalar yonida */}
+            {err && <div className="ap-err ap-err--pin" role="alert"><i className="fa-solid fa-circle-exclamation" aria-hidden="true" />{err}</div>}
+            {/* Klaviaturadan yozish uchun (kompyuter); telefonda tugmalar */}
+            <input id="ap-pin-input" ref={pinRef} className="ap-pin__input" type="password" inputMode="numeric" autoComplete="off"
+                   value={pin} maxLength={8} readOnly={!hasKeyboard()}
+                   onChange={(e) => {
+                     const v = e.target.value.replace(/\D/g, '').slice(0, 8);
+                     setPin(v); setErr(null);
+                     if (who.pin_len && v.length === who.pin_len) void submitPin(v);
+                   }} />
+            <div className="ap-pad">
+              {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clr', '0', 'del'].map((k) => (
+                <button key={k} type="button" className={`ap-key${k.length > 1 ? ' ap-key--fn' : ''}`} onClick={() => press(k)}
+                        disabled={busy && k !== 'del'} aria-label={k === 'del' ? t.pinDel : k === 'clr' ? t.pinClear : k}>
+                  {k === 'del' ? <i className="fa-solid fa-delete-left" aria-hidden="true" /> : k === 'clr' ? 'C' : k}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <Button type="submit" size="lg" block loading={busy}>{t.signIn}</Button>
+
+          <div className="ap-links">
+            <button type="button" className="ap-link" onClick={() => { toPassword(); setErr(null); }}>
+              <i className="fa-solid fa-key" aria-hidden="true" /> {t.usePassword}
+            </button>
+            <button type="button" className="ap-link ap-link--muted" onClick={forgetHere}>{t.forgetHere}</button>
+          </div>
+        </form>
+      </>
+    );
+  }
 
   return (
     <>
@@ -169,16 +286,7 @@ function LoginForm({ t, lang }: { t: Dict; lang: Lang }) {
         <p>{t.loginLead}</p>
       </div>
 
-      <form className="ap-form" onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate>
-        <div className="ap-switch" role="group" aria-label={t.methodLabel}>
-          <button type="button" aria-pressed={mode === 'pwd'} onClick={() => { setMode('pwd'); setErr(null); }}>
-            <i className="fa-solid fa-key" aria-hidden="true" />{t.byPassword}
-          </button>
-          <button type="button" aria-pressed={mode === 'pin'} onClick={() => { setMode('pin'); setErr(null); }}>
-            <i className="fa-solid fa-table-cells" aria-hidden="true" />{t.byPin}
-          </button>
-        </div>
-
+      <form className="ap-form" onSubmit={(e) => { e.preventDefault(); void submitPwd(); }} noValidate>
         {editUser ? (
           <Field ref={userRef} label={t.username} icon="fa-user" placeholder={t.usernamePh} autoComplete="username"
                  autoCapitalize="none" autoCorrect="off" spellCheck={false} value={user} enterKeyHint="next"
@@ -187,7 +295,7 @@ function LoginForm({ t, lang }: { t: Dict; lang: Lang }) {
           <div className="ap-who">
             <span className="ap-who__av" aria-hidden="true">{user.slice(0, 1).toUpperCase()}</span>
             <span className="ap-who__name">{user}</span>
-            <button type="button" className="ap-link" onClick={() => { forgetUser(); setUser(''); setEditUser(true); setPin(''); setErr(null); }}>
+            <button type="button" className="ap-link" onClick={() => { forgetUser(); setUser(''); setEditUser(true); setErr(null); }}>
               {t.otherUser}
             </button>
             {/* Parol menejeri loginni bilsin */}
@@ -195,43 +303,27 @@ function LoginForm({ t, lang }: { t: Dict; lang: Lang }) {
           </div>
         )}
 
-        {mode === 'pwd' ? (
-          <Field ref={pwdRef} label={t.password} icon="fa-lock" type={show ? 'text' : 'password'} autoComplete="current-password"
-                 value={pwd} enterKeyHint="go" hint={caps ? t.capsLock : undefined}
-                 onKeyUp={onPwdKey} onKeyDown={onPwdKey}
-                 onChange={(e) => { setPwd(e.target.value); setErr(null); }}
-                 trailing={
-                   <button type="button" className="ap-eye" onClick={() => setShow((v) => !v)} aria-label={show ? t.hidePwd : t.showPwd} aria-pressed={show}>
-                     <i className={`fa-solid ${show ? 'fa-eye-slash' : 'fa-eye'}`} aria-hidden="true" />
-                   </button>
-                 } />
-        ) : (
-          <div className="ap-pin">
-            <label htmlFor="ap-pin-input" className="ui-field__label">{t.pin}</label>
-            <div className={`ap-dots${shake ? ' is-shake' : ''}`} onClick={() => hasKeyboard() && pinRef.current?.focus()} aria-hidden="true">
-              {Array.from({ length: Math.max(4, pin.length) }, (_, i) => <span key={i} className={i < pin.length ? 'on' : ''} />)}
-            </div>
-            {/* Telefonda xato tugmalar ostida ko'rinmay qolmasin — nuqtalar yonida */}
-            {err && <div className="ap-err ap-err--pin" role="alert"><i className="fa-solid fa-circle-exclamation" aria-hidden="true" />{err}</div>}
-            {/* Klaviaturadan yozish uchun (kompyuter); telefonda tugmalar */}
-            <input id="ap-pin-input" ref={pinRef} className="ap-pin__input" type="password" inputMode="numeric" autoComplete="off"
-                   aria-describedby="ap-pin-hint" value={pin} maxLength={8} readOnly={!hasKeyboard()}
-                   onChange={(e) => { setPin(e.target.value.replace(/\D/g, '').slice(0, 8)); setErr(null); }} />
-            <p id="ap-pin-hint" className="ap-note">{t.pinTypeHint}</p>
-            <div className="ap-pad">
-              {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clr', '0', 'del'].map((k) => (
-                <button key={k} type="button" className={`ap-key${k.length > 1 ? ' ap-key--fn' : ''}`} onClick={() => press(k)}
-                        aria-label={k === 'del' ? t.pinDel : k === 'clr' ? t.pinClear : k}>
-                  {k === 'del' ? <i className="fa-solid fa-delete-left" aria-hidden="true" /> : k === 'clr' ? 'C' : k}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        <Field ref={pwdRef} label={t.password} icon="fa-lock" type={show ? 'text' : 'password'} autoComplete="current-password"
+               value={pwd} enterKeyHint="go" hint={caps ? t.capsLock : undefined}
+               onKeyUp={onPwdKey} onKeyDown={onPwdKey}
+               onChange={(e) => { setPwd(e.target.value); setErr(null); }}
+               trailing={
+                 <button type="button" className="ap-eye" onClick={() => setShow((v) => !v)} aria-label={show ? t.hidePwd : t.showPwd} aria-pressed={show}>
+                   <i className={`fa-solid ${show ? 'fa-eye-slash' : 'fa-eye'}`} aria-hidden="true" />
+                 </button>
+               } />
 
-        {err && mode === 'pwd' && <div className="ap-err" role="alert"><i className="fa-solid fa-circle-exclamation" aria-hidden="true" />{err}</div>}
+        {err && <div className="ap-err" role="alert"><i className="fa-solid fa-circle-exclamation" aria-hidden="true" />{err}</div>}
 
         <Button type="submit" size="lg" block loading={busy}>{t.signIn}</Button>
+
+        {devs.length > 0 ? (
+          <div className="ap-links">
+            <button type="button" className="ap-link" onClick={() => { setMode('pin'); setWho((w) => w ?? devs[0]); setErr(null); }}>
+              <i className="fa-solid fa-table-cells" aria-hidden="true" /> {t.usePin}
+            </button>
+          </div>
+        ) : app && <p className="ap-note">{t.appNote}</p>}
 
         <details className="ap-forgot">
           <summary>{t.forgot}</summary>
@@ -314,8 +406,9 @@ function RegisterForm({ t, lang }: { t: Dict; lang: Lang }) {
     try {
       const r = await api<TokenResp>('/api/auth/register-store', 'POST', {
         store_name: f.store.trim(), full_name: f.name.trim(), phone: f.phone.replace(/\s/g, '') || null,
-        username: f.user, password: f.pwd, pin_code: f.pin,
+        username: f.user, password: f.pwd, pin_code: f.pin, remember_device: isStandalone(),
       });
+      if (r.device) saveDevice(r.device, { ...r.user_info, full_name: String(r.user_info.full_name ?? ''), store_name: String(r.user_info.store_name ?? '') }, f.pin.length);
       await saveAndGo(r, f.pin);
     } catch (x) {
       const m = errorText(x, t, lang, t.errSave);

@@ -11,6 +11,8 @@ export interface DeviceSession {
   created_at: string | null;
   last_seen_at: string | null;
   current: boolean;
+  /** Eslab qolingan qurilma — PIN bilan kiradi (chiqarilsa PIN ham bekor bo'ladi) */
+  remembered?: boolean;
 }
 
 function deviceIcon(d: string): string {
@@ -85,7 +87,7 @@ export function DevicesModal({ open, onClose }: { open: boolean; onClose: () => 
                       : <input type="checkbox" className="dv__check" checked={sel.has(s.id)} onChange={() => toggle(s.id)} aria-label={s.device} />}
                     <i className={`fa-solid ${deviceIcon(s.device)} dv__ico`} aria-hidden="true" />
                     <span className="dv__main">
-                      <b>{s.label || s.device}{s.current && <span className="dv__tag">Shu qurilma</span>}</b>
+                      <b>{s.label || s.device}{s.current && <span className="dv__tag">Shu qurilma</span>}{s.remembered && <span className="dv__tag dv__tag--pin" title="Bu qurilmada PIN kod bilan kiriladi">PIN</span>}</b>
                       <small>{s.label ? `${s.device} · ` : ''}{s.current ? 'Hozir faol' : `Oxirgi faollik: ${dateTime(s.last_seen_at)}`}{s.ip ? ` · ${s.ip}` : ''}</small>
                     </span>
                   </label>

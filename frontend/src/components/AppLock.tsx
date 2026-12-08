@@ -4,6 +4,7 @@ import { getUser } from '@/lib/auth';
 import { hasKeyboard } from '@/lib/device';
 import { logout } from '@/lib/session';
 import { checkLocal, knownPinLength, markUnlocked, MAX_OFFLINE_FAILS, needsUnlock, offlineFails, rememberPin } from '@/lib/appLock';
+import { deviceFor, isStandalone, saveDevice } from '@/lib/trustedDevice';
 import '@/pages/auth/auth.css';
 import './applock.css';
 
@@ -40,7 +41,11 @@ function LockScreen({ onOpen }: { onOpen: () => void }) {
     if (p.length < 4) { setErr('PIN kamida 4 ta raqam'); return; }
     setBusy(true); setErr(null);
     try {
-      await api('/api/auth/verify-pin', 'POST', { pin_code: p });
+      // Yangilanishdan oldin kirilgan ilova — endi shu qurilma eslab qolinadi (keyin PIN bilan kirish)
+      const enroll = !!user && isStandalone() && !deviceFor(user.username);
+      const r = await api<{ ok: boolean; device?: { id: string; secret: string } }>('/api/auth/verify-pin', 'POST',
+        { pin_code: p, remember_device: enroll });
+      if (user && r.device) saveDevice(r.device, user, p.length);
       if (user) await rememberPin(user.username, p);
       open();
     } catch (e) {

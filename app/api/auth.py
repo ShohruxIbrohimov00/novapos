@@ -20,7 +20,7 @@ from app import models, crud
 from app.database import get_db
 from app.timezone_utils import now_tashkent
 from app.dependencies import get_current_employee, create_access_token
-from app import sessions
+from app import sessions, devices
 from app.rate_limiter import limiter, login_limit, pin_limit, api_limit, reg_limit
 from app import security
 from app.audit import audit
@@ -60,13 +60,14 @@ def _check_subscription(store: models.Store) -> None:
         })
 
 
-def _make_token_response(employee: models.Employee, request: Request | None = None, label: str | None = None) -> dict:
+def _make_token_response(employee: models.Employee, request: Request | None = None, label: str | None = None,
+                         device_id: str | None = None) -> dict:
     """Token + user_info response yasash. Har chaqiruv — yangi qurilma sessiyasi (app/sessions.py)."""
     from sqlalchemy.orm import object_session
     store    = employee.store
     role_val = employee.role.value if hasattr(employee.role, "value") else str(employee.role)
     db       = object_session(employee)
-    sid      = sessions.create_session(db, employee, request, label) if db is not None else None
+    sid      = sessions.create_session(db, employee, request, label, device_id) if db is not None else None
     token    = create_access_token(employee, employee.store_id, sid)
 
     return {
@@ -113,9 +114,11 @@ async def register_store(
     password:   str = Body(...),
     pin_code:   str = Body(...),
     phone:      str = Body(None),
+    remember_device: bool = Body(False),
     db: Session = Depends(get_db),
 ):
-    """Yangi do'kon + admin (30 kunlik trial). Limit: 3/daqiqa."""
+    """Yangi do'kon + admin (30 kunlik trial). Limit: 3/daqiqa.
+    remember_device — o'rnatilgan ilovadan: qurilma eslab qolinadi (keyin PIN bilan kirish)."""
     store_name = store_name.strip()
     username   = username.strip().lower()
 
@@ -158,7 +161,10 @@ async def register_store(
         db.refresh(store)
         employee.store = store
 
-        resp = _make_token_response(employee, request)
+        device = devices.enroll(db, employee, request) if remember_device else None
+        resp = _make_token_response(employee, request, device_id=device and device["id"])
+        if device:
+            resp["device"] = device
         resp["message"] = "Do'kon yaratildi! 30 kunlik sinov davri berildi."
         resp["user_info"]["trial_ends"] = store.subscription_expires_at.isoformat()
         return resp
@@ -177,8 +183,11 @@ async def login(
     request:  Request,
     username: str = Body(...),
     password: str = Body(...),
+    remember_device: bool = Body(False),
     db: Session = Depends(get_db),
 ):
+    """Login + parol. remember_device — o'rnatilgan ilovadan: qurilma eslab qolinadi va keyingi
+    kirishlar shu qurilmada PIN bilan (/device-login). Superadmin uchun qurilma eslab qolinmaydi."""
     # Username'ni tozalash va kichik harfga o'tkazish
     clean_username = username.strip().lower()
     
@@ -207,44 +216,87 @@ async def login(
     # ✅ Obuna tugagan bo'lsa ham kirishga ruxsat beriladi — aks holda do'kon
     # egasi Sozlamalar sahifasiga kirib to'lov chekini yubora olmaydi.
     # Boshqa barcha API so'rovlari dependencies._check_store_subscription da 402 qaytaradi.
-    return _make_token_response(employee, request)
+    device = None
+    if remember_device and role_val != "super_admin":
+        device = devices.enroll(db, employee, request)
+    resp = _make_token_response(employee, request, device_id=device and device["id"])
+    if device:
+        resp["device"] = device
+    return resp
 
 
 @router.post("/login-pin")
 @pin_limit
-async def login_pin(
-    request:  Request,
-    username: str = Body(...),
-    pin_code: str = Body(...),
+async def login_pin(request: Request):
+    """Eski usul (login + PIN istalgan joydan) o'chirildi: PIN faqat eslab qolingan qurilmada (/device-login)."""
+    raise HTTPException(410, {"code": "PIN_LOGIN_MOVED",
+                              "message": "PIN bilan kirish faqat o'rnatilgan ilovada. Login va parol bilan kiring."})
+
+
+_DEVICE_UNKNOWN = "Bu qurilma eslab qolinmagan. Login va parol bilan kiring."
+
+
+@router.post("/device-login")
+@pin_limit
+async def device_login(
+    request:       Request,
+    device_id:     str = Body(...),
+    device_secret: str = Body(...),
+    pin_code:      str = Body(...),
     db: Session = Depends(get_db),
 ):
-    """
-    PIN kod bilan tezkor kirish.
-    ✅ Rate limit: 10 ta urinish/daqiqa
-    """
-    uname = username.strip().lower()
-    target = db.query(models.Employee).filter(models.Employee.username == uname).first()
-    if target:
-        security.ensure_not_locked(target)
-    employee = crud.verify_employee_pin(db, uname, pin_code)
-    if not employee:
-        # ✅ 4 xonali PIN ni ketma-ket taxmin qilib bo'lmasin — hisob vaqtincha bloklanadi
-        if target:
-            security.register_failure(db, target)
-        raise HTTPException(401, "Login yoki PIN noto'g'ri")
-    security.register_success(db, employee)
+    """Eslab qolingan qurilmada PIN bilan kirish. Qurilma kaliti to'g'ri bo'lmasa PIN tekshirilmaydi."""
+    dev = devices.find(db, device_id, device_secret)
+    if dev is None:
+        raise HTTPException(401, {"code": "DEVICE_UNKNOWN", "message": _DEVICE_UNKNOWN})
+    employee = dev.employee
+    role_val = employee.role.value if hasattr(employee.role, "value") else str(employee.role)
+    if role_val == "super_admin" or not devices.still_valid(dev, employee):
+        devices.revoke(dev); db.commit()
+        msg = (_DEVICE_UNKNOWN if employee.is_active
+               else "Hisobingiz bloklangan. Do'kon admini bilan bog'laning.")
+        raise HTTPException(401, {"code": "DEVICE_UNKNOWN", "message": msg})
 
-    # ✅ Superadmin faqat parol bilan kiradi (avtomatik PIN 0000 edi — xavfli)
-    if (employee.role.value if hasattr(employee.role, "value") else str(employee.role)) == "super_admin":
-        raise HTTPException(401, "Login yoki PIN noto'g'ri")
+    security.ensure_not_locked(employee)
+    if not crud.verify_pin(pin_code, employee.pin_code):
+        dev.pin_fails = int(dev.pin_fails or 0) + 1
+        left = devices.MAX_PIN_FAILS - dev.pin_fails
+        if left <= 0:
+            devices.revoke(dev)
+            audit(db, None, "auth.device_forgotten",
+                  f"{employee.full_name} (@{employee.username}): {devices.MAX_PIN_FAILS} marta noto'g'ri PIN — "
+                  f"qurilma ({dev.label or '-'}) unutildi", entity="employee", entity_id=employee.id,
+                  store_id=employee.store_id, ip=security.client_ip(request))
+        security.register_failure(db, employee)        # commit shu yerda
+        if left <= 0:
+            raise HTTPException(401, {"code": "DEVICE_UNKNOWN",
+                                      "message": "PIN ko'p marta noto'g'ri kiritildi. Login va parol bilan kiring."})
+        raise HTTPException(401, {"code": "PIN_WRONG", "message": f"PIN noto'g'ri. Yana {left} ta urinish qoldi.",
+                                  "attempts_left": left})
+
+    if crud.pin_needs_rehash(employee.pin_code):
+        employee.pin_code = crud.hash_pin(pin_code)
+    dev.pin_fails = 0
+    dev.last_used_at = now_tashkent().replace(tzinfo=None)
+    security.register_success(db, employee)
     if employee.store is not None and not employee.store.is_active:
         raise HTTPException(403, "Do'kon bloklangan. NovaPOS bilan bog'laning.")
+    db.commit()
+    return _make_token_response(employee, request, device_id=dev.id)
 
-    role_val = employee.role.value if hasattr(employee.role, "value") else str(employee.role)
-    # ✅ Obuna tugagan bo'lsa ham kirishga ruxsat beriladi — aks holda do'kon
-    # egasi Sozlamalar sahifasiga kirib to'lov chekini yubora olmaydi.
-    # Boshqa barcha API so'rovlari dependencies._check_store_subscription da 402 qaytaradi.
-    return _make_token_response(employee, request)
+
+@router.post("/device/forget")
+async def device_forget(
+    device_id:     str = Body(...),
+    device_secret: str = Body(...),
+    db: Session = Depends(get_db),
+):
+    """"Bu qurilmadan o'chirish" — shu qurilmada endi PIN bilan kirib bo'lmaydi."""
+    dev = devices.find(db, device_id, device_secret)
+    if dev is not None:
+        devices.revoke(dev)
+        db.commit()
+    return {"ok": True}
 
 
 @router.post("/verify-pin")
@@ -252,10 +304,14 @@ async def login_pin(
 async def verify_pin(
     request:  Request,
     pin_code: str = Body(..., embed=True),
+    remember_device: bool = Body(False, embed=True),
     db:       Session         = Depends(get_db),
     employee: models.Employee = Depends(get_current_employee),
 ):
     """
+    remember_device — shu ilova hali eslab qolinmagan bo'lsa (yangilanishdan oldin kirilgan): endi eslab qolinadi
+    va joriy sessiya shu qurilmaga bog'lanadi. Token parol bilan olingan, PIN hozir tasdiqlandi.
+
     Ilova qulfi: ilova to'liq yopilib qayta ochilganda joriy foydalanuvchi PIN'ni tasdiqlaydi.
     Yangi sessiya yaratilmaydi ("Faol qurilmalar" ro'yxati to'lib ketmasin).
     Noto'g'ri urinishlar kirishdagi kabi hisoblanadi (ketma-ket xatoda hisob vaqtincha bloklanadi).
@@ -265,6 +321,15 @@ async def verify_pin(
         security.register_failure(db, employee)
         raise HTTPException(400, "PIN noto'g'ri")
     security.register_success(db, employee)
+    role_val = employee.role.value if hasattr(employee.role, "value") else str(employee.role)
+    sid = getattr(request.state, "sid", None)
+    if remember_device and sid and role_val != "super_admin" and not devices.current_device_id(db, request):
+        device = devices.enroll(db, employee, request)
+        s = db.get(models.AuthSession, sid)
+        if s is not None:
+            s.device_id = device["id"]
+        db.commit()
+        return {"ok": True, "device": device}
     return {"ok": True}
 
 
@@ -310,12 +375,14 @@ async def change_password(
         raise HTTPException(400, "Eski parol noto'g'ri")
     security.check_password(new_password, employee.username)
     employee.hashed_password = crud.hash_password(new_password)
-    # ✅ Boshqa qurilmalardagi sessiyalar bekor, shu qurilma — yangi token bilan davom etadi
+    # ✅ Boshqa qurilmalardagi sessiyalar (va eslab qolingan qurilmalar) bekor, shu qurilma — yangi token bilan davom etadi
+    dev_id = devices.current_device_id(db, request)
     security.revoke_sessions(employee)
+    dev_id = devices.rebind(db, dev_id, employee)
     audit(db, employee, "auth.password", f"{employee.full_name}: parol o'zgartirildi", entity="employee", entity_id=employee.id,
           ip=security.client_ip(request))
     db.commit()
-    return {"message": "Parol o'zgartirildi. Boshqa qurilmalardan chiqildi.", **_make_token_response(employee, request)}
+    return {"message": "Parol o'zgartirildi. Boshqa qurilmalardan chiqildi.", **_make_token_response(employee, request, device_id=dev_id)}
 
 
 @router.post("/change-pin")
@@ -332,11 +399,13 @@ async def change_pin(
         raise HTTPException(400, "Eski PIN noto'g'ri")
     security.check_pin(new_pin)
     employee.pin_code = crud.hash_pin(new_pin)
+    dev_id = devices.current_device_id(db, request)
     security.revoke_sessions(employee)
+    dev_id = devices.rebind(db, dev_id, employee)
     audit(db, employee, "auth.password", f"{employee.full_name}: PIN o'zgartirildi", entity="employee", entity_id=employee.id,
           ip=security.client_ip(request))
     db.commit()
-    return {"message": "PIN kod o'zgartirildi. Boshqa qurilmalardan chiqildi.", **_make_token_response(employee, request)}
+    return {"message": "PIN kod o'zgartirildi. Boshqa qurilmalardan chiqildi.", **_make_token_response(employee, request, device_id=dev_id)}
 
 
 @router.post("/logout-all")
@@ -346,11 +415,13 @@ async def logout_all(
     employee: models.Employee = Depends(get_current_employee),
 ):
     """Hamma qurilmalardan chiqish (telefon yo'qolsa). Shu qurilma yangi token bilan qoladi."""
+    dev_id = devices.current_device_id(db, request)
     security.revoke_sessions(employee)
+    dev_id = devices.rebind(db, dev_id, employee)
     audit(db, employee, "auth.logout_all", f"{employee.full_name}: hamma qurilmalardan chiqdi", entity="employee", entity_id=employee.id,
           ip=security.client_ip(request))
     db.commit()
-    return {"message": "Boshqa barcha qurilmalardan chiqildi", **_make_token_response(employee, request)}
+    return {"message": "Boshqa barcha qurilmalardan chiqildi", **_make_token_response(employee, request, device_id=dev_id)}
 
 # ─── Faol qurilmalar ──────────────────────────────────────────
 
@@ -370,6 +441,7 @@ async def list_sessions(
         "created_at":   s.created_at.isoformat() if s.created_at else None,
         "last_seen_at": s.last_seen_at.isoformat() if s.last_seen_at else None,
         "current":      s.id == current,
+        "remembered":   bool(s.device_id),
     } for s in sessions.active_sessions(db, employee)]
     rows.sort(key=lambda r: not r["current"])
     return {"sessions": rows, "current_known": current is not None}
@@ -392,6 +464,7 @@ async def revoke_sessions_selected(
     security.register_success(db, employee)
     current = getattr(request.state, "sid", None)
     ids = None if not session_ids else [str(i) for i in session_ids][:200]
+    devices.revoke_for_sessions(db, employee.id, ids, keep_sid=current)
     n = sessions.revoke(db, employee.id, ids, keep=current)
     audit(db, employee, "auth.logout_devices", f"{employee.full_name}: {n} ta qurilmadan chiqarildi",
           entity="employee", entity_id=employee.id, ip=security.client_ip(request))

@@ -7,10 +7,13 @@ import { clearSession, getToken } from './auth';
 export class ApiError extends Error {
   status: number;
   offline: boolean;
-  constructor(message: string, status = 0, offline = false) {
+  /** Server xato kodi (masalan DEVICE_UNKNOWN, PIN_WRONG) */
+  code?: string;
+  constructor(message: string, status = 0, offline = false, code?: string) {
     super(message);
     this.status = status;
     this.offline = offline;
+    this.code = code;
   }
 }
 
@@ -27,7 +30,7 @@ function detailToMessage(detail: unknown): string {
   return String(detail);
 }
 
-const AUTH_CALL = /^\/api\/auth\/(login|login-pin|register-store)/;
+const AUTH_CALL = /^\/api\/auth\/(login|login-pin|register-store|device-login|device\/forget)/;
 
 export async function api<T = unknown>(path: string, method: Method = 'GET', body?: unknown): Promise<T> {
   const url = path.startsWith('/api') ? path : `/api${path}`;
@@ -67,7 +70,7 @@ export async function api<T = unknown>(path: string, method: Method = 'GET', bod
     if (!/^\/(app\/)?settings/.test(location.pathname)) location.href = '/app/settings#obuna';
     throw new ApiError("Obuna muddati tugagan. To'lov qiling.", 402);
   }
-  if (!res.ok) throw new ApiError(detailToMessage(data?.detail ?? data), res.status);
+  if (!res.ok) throw new ApiError(detailToMessage(data?.detail ?? data), res.status, false, typeof data?.code === 'string' ? data.code : undefined);
   return data as T;
 }
 
