@@ -1,0 +1,12 @@
+# NovaPOS monitoring (novapos-monitor.timer har daqiqada ishga tushiradi)
+#   sudo cp deploy/novapos-monitor.{service,timer} deploy/novapos-alert@.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now novapos-monitor.timer
+[Unit]
+Description=NovaPOS monitoring
+
+[Service]
+Type=oneshot
+User=novapos
+StateDirectory=novapos-monitor
+ExecStart=/usr/bin/python3 -I /opt/novapos/deploy/monitor.py
+TimeoutStartSec=120

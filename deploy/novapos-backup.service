@@ -5,6 +5,7 @@
 [Unit]
 Description=NovaPOS bazasini zaxiralash
 After=postgresql.service
+OnFailure=novapos-alert@%n.service
 
 [Service]
 Type=oneshot
