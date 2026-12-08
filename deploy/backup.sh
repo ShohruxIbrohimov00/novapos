@@ -44,3 +44,26 @@ tar -czf "$DEST/uploads_$STAMP.tar.gz" -C "$APP_DIR/webapp/static" uploads 2>/de
 find "$DEST" \( -name 'novapos_*.dump' -o -name 'novapos_*.db.gz' -o -name 'uploads_*.tar.gz' \) \
      -mtime +"$KEEP_DAYS" -delete
 echo "$(date '+%F %T') OK: $OUT ($(du -h "$OUT" | cut -f1))"
+
+# ── Serverdan tashqariga nusxa: Telegram yopiq kanali ──────────────
+# .env: BACKUP_TG_TOKEN=<bot token>, BACKUP_TG_CHAT=<kanal id, masalan -100...>
+envval() { grep -E "^$1=" "$APP_DIR/.env" 2>/dev/null | tail -1 | cut -d= -f2-; }
+TG_TOKEN="${BACKUP_TG_TOKEN:-$(envval BACKUP_TG_TOKEN)}"
+TG_CHAT="${BACKUP_TG_CHAT:-$(envval BACKUP_TG_CHAT)}"
+if [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ]; then
+  tg_send() {   # fayl, izoh
+    local size; size=$(stat -c %s "$1")
+    if [ "$size" -gt $((49 * 1024 * 1024)) ]; then
+      echo "Telegram: $1 juda katta ($size bayt, chegara 50 MB) — yuborilmadi" >&2; return 1
+    fi
+    curl -sS --fail --max-time 300 --retry 3 --retry-delay 10 \
+      -F "chat_id=$TG_CHAT" -F "document=@$1" --form-string "caption=$2" \
+      "https://api.telegram.org/bot$TG_TOKEN/sendDocument" > /dev/null
+  }
+  FAIL=0
+  tg_send "$OUT" "NovaPOS zaxira · $(date '+%d.%m.%Y %H:%M') · $(du -h "$OUT" | cut -f1)" || FAIL=1
+  UP="$DEST/uploads_$STAMP.tar.gz"
+  [ -s "$UP" ] && { tg_send "$UP" "Yuklangan cheklar · $(date '+%d.%m.%Y')" || FAIL=1; }
+  if [ "$FAIL" = 1 ]; then echo "$(date '+%F %T') XATO: Telegram'ga yuborilmadi" >&2; exit 1; fi
+  echo "$(date '+%F %T') Telegram'ga yuborildi"
+fi
