@@ -445,4 +445,9 @@ export const RU: Record<string, string> = {
   "Chiqarish ({0})": "Выйти ({0})", "Noma'lum qurilma": "Неизвестное устройство", "Parol noto'g'ri": "Неверный пароль",
   "{0} ta qurilmadan chiqarildi": "Выполнен выход с устройств: {0}", "Chiqariladigan qurilma topilmadi": "Нет устройств для выхода",
   "Qurilmalardan chiqarildi": "Выход с устройств",
+  "NovaPOS bazasidan topildi": "Найдено в базе NovaPOS",
+  "Nomi va birligi to'ldirildi — narx va sonini kiriting.": "Название и единица заполнены — введите цену и количество.",
+  "Bitta do'kon taklifi — nomini tekshirib oling.": "Предложение одного магазина — проверьте название.",
+  "Kategoriya yaratish:": "Создать категорию:", "Kategoriya yaratilmadi": "Категория не создана",
+  "Mahsulot bazasi": "База товаров",
 };

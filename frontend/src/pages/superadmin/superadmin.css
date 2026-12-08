@@ -49,3 +49,16 @@ a.sa-kpi:hover { border-color: var(--primary); }
 /* Superadmin do'kon nomidan kirganda — yuqorida doimiy ogohlantirish */
 .support-bar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: center; gap: var(--s3); padding: 6px var(--s3); background: #7c3aed; color: #fff; font-size: var(--fs-sm); font-weight: 700; }
 .support-bar button { border: 1px solid rgba(255, 255, 255, .6); background: transparent; color: #fff; border-radius: 8px; padding: 2px 10px; font-weight: 800; }
+
+/* Umumiy mahsulot bazasi */
+.sa-cat-search { max-width: 520px; margin-bottom: var(--s3); }
+.sa-cat { list-style: none; margin: 0 0 var(--s3); padding: 0; display: flex; flex-direction: column; gap: var(--s2); max-width: 1000px; }
+.sa-cat__row { width: 100%; display: flex; align-items: center; gap: var(--s3); padding: var(--s3); border-radius: var(--r-md); border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.sa-cat__row:hover { border-color: var(--primary); }
+.sa-cat__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sa-cat__main b { overflow-wrap: anywhere; }
+.sa-cat__main small, .sa-cat__meta small { color: var(--text3); font-size: var(--fs-xs); }
+.sa-cat__meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.sa-cat-form { display: flex; flex-direction: column; gap: var(--s3); }
+.sa-cat-form__st { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }

@@ -10,6 +10,7 @@ import { PosPage } from '@/pages/pos/PosPage';
 import { SuperDashboard } from '@/pages/superadmin/SuperDashboard';
 import { SuperRequests } from '@/pages/superadmin/SuperRequests';
 import { SuperStores } from '@/pages/superadmin/SuperStores';
+import { SuperCatalog } from '@/pages/superadmin/SuperCatalog';
 import { getUser, isAdmin } from '@/lib/auth';
 import { ReportsPage } from '@/pages/reports/ReportsPage';
 import { SalesPage } from '@/pages/sales/SalesPage';
@@ -64,6 +65,7 @@ export function App() {
               <Route path="/superadmin" element={<SuperOnly><SuperDashboard /></SuperOnly>} />
               <Route path="/superadmin/stores" element={<SuperOnly><SuperStores /></SuperOnly>} />
               <Route path="/superadmin/requests" element={<SuperOnly><SuperRequests /></SuperOnly>} />
+              <Route path="/superadmin/catalog" element={<SuperOnly><SuperCatalog /></SuperOnly>} />
               <Route path="*" element={<Navigate to={getUser()?.role === 'super_admin' ? '/superadmin' : '/pos'} replace />} />
             </Route>
           </Routes>

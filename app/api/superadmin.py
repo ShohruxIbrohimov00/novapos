@@ -17,7 +17,10 @@ from datetime import datetime, timezone
 from dateutil.relativedelta import relativedelta
 import logging
 
-from app import models
+from typing import Optional
+from pydantic import BaseModel, Field
+
+from app import models, catalog
 from app.database import get_db
 from app.timezone_utils import now_tashkent
 from app.dependencies import get_current_employee, create_access_token
@@ -387,6 +390,12 @@ def _delete_store_data(db: Session, store_id: int) -> None:
     Avval faqat xodimlar o'chirilardi va savdosi bor do'konda FOREIGN KEY xatosi (500) chiqardi.
     """
     M = models
+    # Umumiy bazadagi takliflari ham olib tashlanadi va katalog qayta hisoblanadi
+    codes = [b for (b,) in db.query(M.CatalogContribution.barcode).filter(M.CatalogContribution.store_id == store_id)]
+    db.query(M.CatalogContribution).filter(M.CatalogContribution.store_id == store_id).delete(synchronize_session=False)
+    db.flush()
+    for code in codes:
+        catalog.recompute(db, code)
     sales     = db.query(M.Sale.id).filter(M.Sale.store_id == store_id)
     customers = db.query(M.Customer.id).filter(M.Customer.store_id == store_id)
     suppliers = db.query(M.Supplier.id).filter(M.Supplier.store_id == store_id)
@@ -472,3 +481,117 @@ def run_expiry_check(
     db.commit()
     logger.info(f"[EXPIRY] {count} ta do'kon bloklandi")
     return {"status": "success", "blocked_stores": count, "checked_at": now.isoformat()}
+
+# ═══════════════════════════════════════════════════════════════
+# UMUMIY MAHSULOT BAZASI (katalog)
+# ═══════════════════════════════════════════════════════════════
+
+class CatalogPatch(BaseModel):
+    name:          Optional[str] = Field(None, max_length=255)
+    unit_type:     Optional[str] = None
+    category_name: Optional[str] = Field(None, max_length=100)
+    status:        Optional[str] = None
+
+
+@router.get("/catalog")
+def catalog_list(
+    status: str = "all",
+    q: str = "",
+    limit: int = 50,
+    offset: int = 0,
+    db: Session = Depends(get_db),
+    _: models.Employee = Depends(verify_super_admin),
+):
+    limit = max(1, min(limit, 200))
+    base = db.query(models.CatalogProduct)
+    counts = {s: c for s, c in db.query(models.CatalogProduct.status, func.count()).group_by(models.CatalogProduct.status)}
+    qry = base
+    if status in catalog.STATUSES:
+        qry = qry.filter(models.CatalogProduct.status == status)
+    q = q.strip()
+    if q:
+        like = f"%{q}%"
+        qry = qry.filter((models.CatalogProduct.name.ilike(like)) | (models.CatalogProduct.barcode.like(like)))
+    total = qry.count()
+    items = (qry.order_by(models.CatalogProduct.store_count.desc(), models.CatalogProduct.updated_at.desc())
+             .offset(max(0, offset)).limit(limit).all())
+    return {
+        "total": total,
+        "counts": {s: counts.get(s, 0) for s in ("pending", "verified", "hidden")},
+        "items": [catalog.to_admin_dict(i) for i in items],
+    }
+
+
+def _catalog_item(db: Session, item_id: int) -> models.CatalogProduct:
+    item = db.get(models.CatalogProduct, item_id)
+    if not item:
+        raise HTTPException(404, "Katalogda topilmadi")
+    return item
+
+
+@router.get("/catalog/{item_id}")
+def catalog_detail(item_id: int, db: Session = Depends(get_db), _: models.Employee = Depends(verify_super_admin)):
+    item = _catalog_item(db, item_id)
+    rows = (db.query(models.CatalogContribution, models.Store.name)
+            .join(models.Store, models.Store.id == models.CatalogContribution.store_id)
+            .filter(models.CatalogContribution.barcode == item.barcode)
+            .order_by(models.CatalogContribution.created_at).all())
+    return {
+        **catalog.to_admin_dict(item),
+        "contributions": [
+            {"store_id": c.store_id, "store_name": sname, "name": c.name, "unit_type": c.unit_type,
+             "category_name": c.category_name}
+            for c, sname in rows
+        ],
+    }
+
+
+@router.patch("/catalog/{item_id}")
+def catalog_update(item_id: int, data: CatalogPatch, db: Session = Depends(get_db),
+                   _: models.Employee = Depends(verify_super_admin)):
+    item = _catalog_item(db, item_id)
+    d = data.model_dump(exclude_unset=True)
+    if "name" in d:
+        name = (d["name"] or "").strip()
+        if not name:
+            raise HTTPException(400, "Nom bo'sh bo'lmasin")
+        item.name = name
+    if "unit_type" in d:
+        if d["unit_type"] not in catalog.UNITS:
+            raise HTTPException(400, "Noto'g'ri o'lchov birligi")
+        item.unit_type = d["unit_type"]
+    if "category_name" in d:
+        item.category_name = (d["category_name"] or "").strip() or None
+    if any(k in d for k in ("name", "unit_type", "category_name")):
+        item.locked = True
+    if "status" in d:
+        if d["status"] not in catalog.STATUSES:
+            raise HTTPException(400, "Noto'g'ri holat")
+        item.status = d["status"]
+        item.locked = True
+    item.updated_at = now_tashkent()
+    db.commit(); db.refresh(item)
+    return catalog.to_admin_dict(item)
+
+
+@router.post("/catalog/{item_id}/unlock")
+def catalog_unlock(item_id: int, db: Session = Depends(get_db), _: models.Employee = Depends(verify_super_admin)):
+    """Qo'lda tahrirni bekor qilish — yana do'konlar takliflaridan hisoblanadi."""
+    item = _catalog_item(db, item_id)
+    item.locked = False
+    if item.status == "hidden":
+        item.status = "pending"
+    barcode = item.barcode
+    db.flush()
+    item = catalog.recompute(db, barcode)
+    db.commit()
+    if item is None:
+        return {"deleted": True}
+    db.refresh(item)
+    return catalog.to_admin_dict(item)
+
+
+@router.post("/catalog/rebuild")
+def catalog_rebuild(db: Session = Depends(get_db), _: models.Employee = Depends(verify_super_admin)):
+    """Barcha do'konlardagi mavjud tovarlardan katalogni yig'ish."""
+    return catalog.rebuild(db)

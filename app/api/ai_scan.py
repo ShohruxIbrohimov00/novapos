@@ -25,7 +25,7 @@ try:
 except ImportError:
     pass
 
-from app import models, crud, schemas
+from app import models, crud, schemas, catalog
 from app.database import get_db
 from app.timezone_utils import now_tashkent
 from app.dependencies import get_current_employee
@@ -688,6 +688,7 @@ async def confirm_scan(
                 description = None,
             )
             new_product = crud.create_product(db, product_data, employee.store_id, created_by=employee.id)
+            catalog.contribute_safe(db, new_product)
             added_new  += 1
 
             await ws_manager.broadcast(

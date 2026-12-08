@@ -414,3 +414,14 @@
 .lbl-preview__sub { font-size: 10px; font-weight: 700; }
 .lbl-preview__bc--empty { height: 64px; display: grid; place-items: center; border: 1px dashed #c8ccd4; border-radius: 4px; font-size: 11px; color: #777; }
 .lbl-preview--40x30 .lbl-preview__bc--empty { height: 50px; }
+
+/* NovaPOS umumiy bazasidan topilgan tovar */
+.pf-catalog {
+  display: flex; align-items: flex-start; gap: var(--s2); padding: var(--s3); border-radius: var(--r-md);
+  background: var(--success-s); color: var(--success); font-size: var(--fs-sm);
+}
+.pf-catalog.is-pending { background: var(--warning-s); color: var(--warning); }
+.pf-catalog > i { margin-top: 2px; }
+.pf-catalog > div { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); }
+.pf-catalog b { font-weight: 800; }
+.pf-catalog span { color: var(--text2); }
