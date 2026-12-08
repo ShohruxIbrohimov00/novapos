@@ -1,0 +1,12 @@
+# NovaPOS kunlik zaxira (novapos-backup.timer ishga tushiradi)
+#   sudo cp deploy/novapos-backup.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now novapos-backup.timer
+# Natija:  journalctl -u novapos-backup
+[Unit]
+Description=NovaPOS bazasini zaxiralash
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=novapos
+ExecStart=/opt/novapos/deploy/backup.sh
