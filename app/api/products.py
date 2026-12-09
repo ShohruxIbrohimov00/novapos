@@ -20,7 +20,7 @@ from typing import List, Optional
 from datetime import datetime, timedelta, timezone
 from fastapi.responses import JSONResponse
 from app import schemas, models, crud, catalog
-from app.database import get_db
+from app.database import get_db, lock_store
 from app.timezone_utils import now_tashkent
 from app.dependencies import get_current_employee
 from app.websocket_manager import ws_manager
@@ -278,9 +278,11 @@ async def create_product(
     data.name = (data.name or "").strip()
     if not data.name:
         raise HTTPException(400, "Mahsulot nomi bo'sh bo'lmasin")
-    data.barcode    = (data.barcode or "").strip() or None
+    data.barcode    = crud.clean_barcode(data.barcode)
     data.short_code = (data.short_code or "").strip() or None
     _check_category(db, data.category_id, employee.store_id)
+    # Do'kon qulflanadi: "Saqlash" ikki marta bosilsa ham bir xil kodli ikkita tovar yaratilmaydi
+    lock_store(db, employee.store_id)
 
     # short_code bandligi
     if data.short_code:
@@ -293,14 +295,9 @@ async def create_product(
             raise HTTPException(400, f"'{data.short_code}' PLU kodi band: {exist.name}")
 
     # barcode bandligi
-    if data.barcode:
-        exist = db.query(models.Product).filter(
-            models.Product.store_id   == employee.store_id,
-            models.Product.barcode    == data.barcode,
-            models.Product.is_deleted == False,
-        ).first()
-        if exist:
-            raise HTTPException(400, f"'{data.barcode}' shtrix-kodi band: {exist.name}")
+    exist = crud.find_barcode_owner(db, employee.store_id, data.barcode)
+    if exist:
+        raise HTTPException(400, f"'{data.barcode}' shtrix-kodi band: {exist.name}")
 
     product = crud.create_product(db, data, employee.store_id, created_by=employee.id)
     audit_commit(db, employee, "product.create",
@@ -450,9 +447,10 @@ async def update_product(
         for f in ("price_in", "price_out", "quantity", "min_stock_limit"):
             if f in d and d[f] is not None and float(d[f]) != float(getattr(p, f) or 0):
                 raise HTTPException(403, "Narx va qoldiqni faqat admin o'zgartira oladi")
-    for f in ("barcode", "short_code"):
-        if f in d and isinstance(d[f], str):
-            d[f] = d[f].strip() or None
+    if "barcode" in d:
+        d["barcode"] = crud.clean_barcode(d["barcode"])
+    if "short_code" in d and isinstance(d["short_code"], str):
+        d["short_code"] = d["short_code"].strip() or None
     if d.get("name") is not None:
         d["name"] = d["name"].strip()
         if not d["name"]:
@@ -460,12 +458,7 @@ async def update_product(
     if "category_id" in d:
         _check_category(db, d["category_id"], employee.store_id)
     if d.get("barcode"):
-        exist = db.query(models.Product).filter(
-            models.Product.store_id   == employee.store_id,
-            models.Product.barcode    == d["barcode"],
-            models.Product.is_deleted == False,
-            models.Product.id         != product_id,
-        ).first()
+        exist = crud.find_barcode_owner(db, employee.store_id, d["barcode"], exclude_id=product_id)
         if exist:
             raise HTTPException(400, f"'{d['barcode']}' shtrix-kodi band: {exist.name}")
     if "short_code" in d and d["short_code"]:
