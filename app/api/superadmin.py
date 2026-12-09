@@ -399,16 +399,31 @@ def _delete_store_data(db: Session, store_id: int) -> None:
     sales     = db.query(M.Sale.id).filter(M.Sale.store_id == store_id)
     customers = db.query(M.Customer.id).filter(M.Customer.store_id == store_id)
     suppliers = db.query(M.Supplier.id).filter(M.Supplier.store_id == store_id)
+    employees = db.query(M.Employee.id).filter(M.Employee.store_id == store_id)
+    supply_docs = db.query(M.SupplyDoc.id).filter(M.SupplyDoc.store_id == store_id)
+    inv_docs    = db.query(M.InventoryDoc.id).filter(M.InventoryDoc.store_id == store_id)
+    # Smena, hujjat, sessiya, qurilma va audit jadvallari ham kiradi — avval ular
+    # qolib ketardi va PostgreSQL FOREIGN KEY xatosi bilan o'chirish ishlamasdi.
     steps = [
+        db.query(M.AuditLog).filter(M.AuditLog.store_id == store_id),
+        db.query(M.AuditLog).filter(M.AuditLog.employee_id.in_(employees)),
+        db.query(M.AuthSession).filter(M.AuthSession.employee_id.in_(employees)),
+        db.query(M.TrustedDevice).filter(M.TrustedDevice.employee_id.in_(employees)),
+        db.query(M.InventoryItem).filter(M.InventoryItem.doc_id.in_(inv_docs)),
+        db.query(M.SupplyDocItem).filter(M.SupplyDocItem.doc_id.in_(supply_docs)),
         db.query(M.SaleReturn).filter(M.SaleReturn.sale_id.in_(sales)),
         db.query(M.SaleItem).filter(M.SaleItem.sale_id.in_(sales)),
         db.query(M.DebtPayment).filter(M.DebtPayment.customer_id.in_(customers)),
         db.query(M.SupplierPayment).filter(M.SupplierPayment.supplier_id.in_(suppliers)),
+        db.query(M.CashMovement).filter(M.CashMovement.store_id == store_id),
         db.query(M.SupplyBatch).filter(M.SupplyBatch.store_id == store_id),
         db.query(M.StockAdjustment).filter(M.StockAdjustment.store_id == store_id),
         db.query(M.AIProductScan).filter(M.AIProductScan.store_id == store_id),
         db.query(M.Expense).filter(M.Expense.store_id == store_id),
         db.query(M.Sale).filter(M.Sale.store_id == store_id),
+        db.query(M.SupplyDoc).filter(M.SupplyDoc.store_id == store_id),
+        db.query(M.InventoryDoc).filter(M.InventoryDoc.store_id == store_id),
+        db.query(M.CashShift).filter(M.CashShift.store_id == store_id),
         db.query(M.Product).filter(M.Product.store_id == store_id),
         db.query(M.Category).filter(M.Category.store_id == store_id),
         db.query(M.Customer).filter(M.Customer.store_id == store_id),

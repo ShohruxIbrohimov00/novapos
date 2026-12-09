@@ -47,8 +47,6 @@ a.sa-kpi:hover { border-color: var(--primary); }
 .sa-danger p { margin: 0; font-size: var(--fs-sm); }
 
 /* Superadmin do'kon nomidan kirganda — yuqorida doimiy ogohlantirish */
-.support-bar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: center; gap: var(--s3); padding: 6px var(--s3); background: #7c3aed; color: #fff; font-size: var(--fs-sm); font-weight: 700; }
-.support-bar button { border: 1px solid rgba(255, 255, 255, .6); background: transparent; color: #fff; border-radius: 8px; padding: 2px 10px; font-weight: 800; }
 
 /* Umumiy mahsulot bazasi */
 .sa-cat-search { max-width: 520px; margin-bottom: var(--s3); }

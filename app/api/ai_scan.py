@@ -645,12 +645,9 @@ async def confirm_scan(
                 continue
 
             # ── YO'L 2: BARCODE ORQALI TEKSHIRISH ───────────
+            item.barcode = crud.clean_barcode(item.barcode)
             if item.barcode:
-                barcode_exist = db.query(models.Product).filter(
-                    models.Product.store_id   == employee.store_id,
-                    models.Product.barcode    == item.barcode,
-                    models.Product.is_deleted == False,
-                ).first()
+                barcode_exist = crud.find_barcode_owner(db, employee.store_id, item.barcode)
 
                 if barcode_exist:
                     supply_price = item.price_in or barcode_exist.price_in or 1

@@ -63,13 +63,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const support = isImpersonating();
   return (
-    <>
-    {support && (
-      <div className="support-bar" role="status">
-        <i className="fa-solid fa-headset" aria-hidden="true" /> Support rejimi: {user?.store_name}
-        <button type="button" onClick={() => { doLogout(); }}>SuperAdmin'ga qaytish</button>
-      </div>
-    )}
     <div className="shell">
       <nav className="sidebar" aria-label="Asosiy menyu">
         <div className="sidebar__brand">
@@ -107,6 +100,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       </nav>
 
       <div className="shell__main">
+        {/* Support paneli sahifa ichida — avval .shell'dan tashqarida edi va pastki menyuni ekrandan surib chiqarardi */}
+        {support && (
+          <div className="support-bar" role="status">
+            <i className="fa-solid fa-headset" aria-hidden="true" />
+            <span className="support-bar__text">Support rejimi: {user?.store_name}</span>
+            <button type="button" onClick={() => { doLogout(); }}>SuperAdmin'ga qaytish</button>
+          </div>
+        )}
         {!online && <div className="offline-bar" role="status"><i className="fa-solid fa-wifi" aria-hidden="true" /> Internet yo'q — ma'lumotlar keshdan</div>}
         {update.ready && (
           <div className="update-bar" role="status">
@@ -129,6 +130,5 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
       </nav>
     </div>
-    </>
   );
 }

@@ -1,71 +1,104 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { ScanHit } from './zxingRead';
+import type { ScanRes } from './scanWorker';
 import './camera.css';
 
 /* ═══════════════════════════════════════════════════════════
-   Kamera bilan shtrix-kod o'qish — ixcham panel (modal emas: savat ko'rinib turadi).
+   Kamera bilan shtrix-kod o'qish — skaner apparati kabi: tez, aniq, faqat ramka ichidagi kod.
 
-   Tezlik:
-   • Brauzerda BarcodeDetector bo'lsa (Android Chrome, Edge) — tizimning o'z o'quvchisi, kadrlar
-     to'xtovsiz tekshiriladi. Bo'lmasa (iPhone Safari) — html5-qrcode, faqat chakana formatlar bilan.
-   • Faqat ramka ichidagi kod olinadi (yondagi tovarning kodi tasodifan o'qilmaydi).
-   Fokus: uzluksiz avtofokus; ekranga bosilsa — shu nuqtaga fokus; telefon qo'llasa 1,6x zoom —
-   kodni yaqin olib kelish shart emas (ko'p telefon 10 sm dan yaqinda fokus qilolmaydi).
+   O'quvchi:
+   • Android Chrome / Edge — tizimning o'z BarcodeDetector'i (ML Kit, juda tez).
+   • iPhone Safari va qolganlar — ZXing-C++ (WebAssembly) alohida oqimda (worker): sahifa qotmaydi.
+   Sifat: kamera 1920×1080 da ochiladi; o'quvchiga faqat ramka ichidagi qism, to'liq aniqlikda beriladi —
+   kichik va uzoqdagi kod ham o'qiladi.
+   Linza: iPhone Pro'da asosiy kamera 15–20 sm dan yaqinda fokus qilolmaydi. Uch/ikki linzali "virtual"
+   kamera (Back Triple / Dual Wide) tanlanadi — telefon o'zi makro linzaga o'tadi. Linza tugmasi bilan
+   boshqasini tanlash mumkin, tanlov eslab qolinadi.
+   Zoom: telefon qo'llasa — haqiqiy (optik/sensor) zoom; qo'llamasa — raqamli (kesib kattalashtirish).
    ═══════════════════════════════════════════════════════════ */
 
-interface DetectedBarcode { rawValue: string; boundingBox: DOMRectReadOnly }
+interface DetectedBarcode { rawValue: string; format: string; boundingBox: DOMRectReadOnly }
 interface BarcodeDetectorLike { detect(src: CanvasImageSource): Promise<DetectedBarcode[]> }
 interface BarcodeDetectorCtor {
   new (o?: { formats: string[] }): BarcodeDetectorLike;
   getSupportedFormats?: () => Promise<string[]>;
 }
-interface Html5QrcodeInstance {
-  start: (cam: unknown, cfg: unknown, ok: (text: string) => void, err: () => void) => Promise<void>;
-  stop: () => Promise<void>;
-  applyVideoConstraints?: (c: MediaTrackConstraints) => Promise<void>;
-  getRunningTrackCapabilities?: () => MediaTrackCapabilities;
-}
 declare global {
-  interface Window {
-    BarcodeDetector?: BarcodeDetectorCtor;
-    Html5Qrcode?: new (id: string, cfg?: unknown) => Html5QrcodeInstance;
-  }
+  interface Window { BarcodeDetector?: BarcodeDetectorCtor }
 }
 
 type Caps = MediaTrackCapabilities & { zoom?: { min: number; max: number }; torch?: boolean; focusMode?: string[] };
 type Adv = MediaTrackConstraintSet & { zoom?: number; torch?: boolean; focusMode?: string; pointsOfInterest?: { x: number; y: number }[] };
+type Decode = (canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) => Promise<ScanHit[]>;
 
-const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code'];
-// html5-qrcode: EAN_13=9, EAN_8=10, UPC_A=14, UPC_E=15, CODE_128=5, CODE_39=3, ITF=8, QR_CODE=0
-const H5_FORMATS = [9, 10, 14, 15, 5, 3, 8, 0];
-// Ramka (ekrandagi panelga nisbatan; CSS .cam__frame bilan bir xil): keng tasma — shtrix-kod keng bo'ladi
-const ROI = { x: 0.05, y: 0.12, w: 0.9, h: 0.76 };
+const NATIVE_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code'];
+// Nazorat raqami bor formatlar — bitta o'qish yetadi. Qolganlari (Code128, Code39, ITF) — ketma-ket 2 marta bir xil
+const STRONG = new Set(['ean13', 'ean8', 'upca', 'upce', 'qrcode']);
+// Ramka (panelga nisbatan; CSS .cam__frame bilan bir xil)
+const ROI = { x: 0.06, y: 0.16, w: 0.88, h: 0.68 };
+// O'quvchiga beriladigan rasmning eng katta tomoni (px): kattaroq — aniqroq, kichikroq — tezroq
+const MAX_SIDE = 1280;
 // Bir xil kod qayta qo'shiladi faqat ramkadan chiqib, shuncha vaqt ko'rinmay turgach
-// (tovar kamera oldida ushlab turilsa — ikki marta qo'shilmaydi; ikkinchi dona — qayta ko'rsatiladi)
 const GONE_MS = 800;
-const START_ZOOM = 1.6;
+const LS_DEVICE = 'nova.cam.device';
+// iPhone'ning ko'p linzali "virtual" kamerasi (ingliz/rus nomlari) — o'zi makro linzaga o'tadi
+const VIRTUAL_RE = /triple|dual wide|тройн|двойн.*широк|сдвоен.*широк/i;
+const FRONT_RE = /front|фронт|передн|old/i;
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-let libLoading: Promise<void> | null = null;
-function loadFallback(): Promise<void> {
-  if (window.Html5Qrcode) return Promise.resolve();
-  libLoading ??= new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = '/static/vendor/html5-qrcode.min.js';
-    s.onload = () => res();
-    s.onerror = () => { libLoading = null; rej(new Error('lib')); };
-    document.head.appendChild(s);
-  });
-  return libLoading;
-}
+const fmtKey = (f: string) => f.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-async function nativeDetector(): Promise<BarcodeDetectorLike | null> {
+// ── O'quvchilar ──
+async function nativeDecoder(): Promise<Decode | null> {
   const BD = window.BarcodeDetector;
   if (!BD) return null;
   try {
-    const supported = (await BD.getSupportedFormats?.()) ?? FORMATS;
-    const formats = FORMATS.filter((f) => supported.includes(f));
-    return formats.length ? new BD({ formats }) : null;
+    const supported = (await BD.getSupportedFormats?.()) ?? NATIVE_FORMATS;
+    const formats = NATIVE_FORMATS.filter((f) => supported.includes(f));
+    if (!formats.includes('ean_13')) return null;
+    const det = new BD({ formats });
+    return async (canvas) => (await det.detect(canvas)).map((b) => ({
+      text: b.rawValue, format: b.format,
+      cx: (b.boundingBox.x + b.boundingBox.width / 2) / canvas.width,
+      cy: (b.boundingBox.y + b.boundingBox.height / 2) / canvas.height,
+    }));
   } catch { return null; }
+}
+
+let worker: Worker | null = null;
+let workerReady: Promise<void> | null = null;
+let reqId = 0;
+const pending = new Map<number, (h: ScanHit[]) => void>();
+function wasmDecoder(): Promise<Decode> {
+  // Bitta worker — kamera qayta ochilganda .wasm qayta yuklanmaydi
+  if (!workerReady) {
+    workerReady = new Promise<void>((res, rej) => {
+      try {
+        worker = new Worker(new URL('./scanWorker.ts', import.meta.url), { type: 'module' });
+      } catch (e) { rej(e); return; }
+      const t = setTimeout(() => rej(new Error('lib')), 20000);
+      worker.onmessage = (e: MessageEvent<ScanRes>) => {
+        if (e.data.id === -1) { clearTimeout(t); res(); return; }
+        pending.get(e.data.id)?.(e.data.hits);
+        pending.delete(e.data.id);
+      };
+      worker.onerror = () => { clearTimeout(t); rej(new Error('lib')); };
+      worker.postMessage('warm');
+    }).catch((e) => { worker?.terminate(); worker = null; workerReady = null; throw e; });
+  }
+  return workerReady.then(() => (canvas, ctx) => new Promise<ScanHit[]>((res) => {
+    const id = ++reqId;
+    pending.set(id, res);
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    worker!.postMessage({ id, image }, [image.data.buffer]);
+  }));
+}
+// Worker ishlamasa (juda eski brauzer) — o'sha o'quvchi sahifaning o'zida
+async function mainThreadDecoder(): Promise<Decode> {
+  const { zxingRead, zxingWarm } = await import('./zxingRead');
+  await zxingWarm();
+  return (canvas, ctx) => zxingRead(ctx.getImageData(0, 0, canvas.width, canvas.height));
 }
 
 function errorText(e: unknown): string {
@@ -79,6 +112,28 @@ function errorText(e: unknown): string {
   return "Kamerani ochib bo'lmadi";
 }
 
+function lensName(label: string, i: number): string {
+  if (/triple|тройн/i.test(label)) return 'Avto (3 linza)';
+  if (VIRTUAL_RE.test(label)) return 'Avto (2 linza)';
+  if (/ultra|сверхшир/i.test(label)) return 'Keng (0.5x)';
+  if (/tele/i.test(label)) return 'Teleobyektiv';
+  if (/dual|двойн/i.test(label)) return 'Ikki linza';
+  return `Kamera ${i + 1}`;
+}
+
+async function openStream(deviceId: string | null): Promise<MediaStream> {
+  const base = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
+  if (deviceId) {
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...base, deviceId: { exact: deviceId } } });
+    } catch (e) {
+      if ((e as { name?: string })?.name === 'NotAllowedError') throw e;
+      localStorage.removeItem(LS_DEVICE);            // eslab qolingan kamera endi yo'q
+    }
+  }
+  return navigator.mediaDevices.getUserMedia({ audio: false, video: { ...base, facingMode: { ideal: 'environment' } } });
+}
+
 interface Props {
   open: boolean;
   onClose: () => void;
@@ -89,21 +144,26 @@ interface Props {
   inline?: boolean;
 }
 
+interface ZoomState { hw: boolean; min: number; max: number; base: number; value: number }
+
 export function CameraScanner({ open, onClose, onScan, inline }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [last, setLast] = useState<{ text: string; ok: boolean; key: number } | null>(null);
-  const [zoom, setZoom] = useState<{ min: number; max: number; value: number } | null>(null);
+  const [zoom, setZoom] = useState<ZoomState | null>(null);
   const [torch, setTorch] = useState<boolean | null>(null);   // null — fonar yo'q
-  const [fallback, setFallback] = useState(false);   // html5-qrcode (BarcodeDetector yo'q brauzer)
+  const [lenses, setLenses] = useState<{ id: string; name: string }[]>([]);
+  const [deviceId, setDeviceId] = useState<string | null>(() => localStorage.getItem(LS_DEVICE));
   const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
   const videoRef = useRef<HTMLVideoElement>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
-  const h5Ref = useRef<Html5QrcodeInstance | null>(null);
+  const zoomRef = useRef<ZoomState | null>(null);
+  zoomRef.current = zoom;
   const scanRef = useRef(onScan);
   scanRef.current = onScan;
   // code — oxirgi qo'shilgan kod; seenAt — uni oxirgi marta kadrda ko'rgan vaqt
   const lastHit = useRef({ code: '', seenAt: 0 });
+  const weak = useRef('');           // nazorat raqamsiz kod — tasdiq uchun oldingi kadrdagi qiymat
   const busy = useRef(false);
 
   // Bitta ko'rsatish — bitta qo'shish; boshqa kod — darhol
@@ -152,114 +212,117 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
   useEffect(() => {
     if (!open || !visible) return;
     let stopped = false;
-    let raf = 0;
     let stream: MediaStream | null = null;
-    setError(null); setReady(false); setZoom(null); setTorch(null); setFallback(false);
-
-    // Kamera imkoniyatlari: avtofokus, zoom, fonar
-    const tune = async (track: MediaStreamTrack | null, caps: Caps | undefined, apply: (c: MediaTrackConstraints) => Promise<void>) => {
-      trackRef.current = track;
-      if (!caps) return;
-      const adv: Adv = {};
-      if (caps.focusMode?.includes('continuous')) adv.focusMode = 'continuous';
-      if (caps.zoom && caps.zoom.max > 1) {
-        const z = Math.min(caps.zoom.max, Math.max(caps.zoom.min, START_ZOOM));
-        adv.zoom = z;
-        setZoom({ min: caps.zoom.min, max: caps.zoom.max, value: z });
-      }
-      if (caps.torch) setTorch(false);
-      if (Object.keys(adv).length) await apply({ advanced: [adv] }).catch(() => {});
-    };
+    let raf = 0;
+    const videoEl = videoRef.current as (HTMLVideoElement & { cancelVideoFrameCallback?: (h: number) => void }) | null;
+    setError(null); setReady(false); setTorch(null);
 
     (async () => {
       // Panel joyiga tushib, o'lchami aniq bo'lguncha kutiladi (aks holda video noto'g'ri kenglikda ochiladi)
       await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-      const detector = await nativeDetector();
+      // O'quvchi kamera bilan parallel tayyorlanadi
+      const decoderP: Promise<Decode> = nativeDecoder().then((d) => d ?? wasmDecoder().catch(() => mainThreadDecoder()));
+      decoderP.catch(() => {});
+      stream = await openStream(deviceId);
       if (stopped) return;
 
-      if (detector) {
-        // ── Tizim o'quvchisi: o'zimizning video + to'xtovsiz tekshirish
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
-        });
-        if (stopped) { stream.getTracks().forEach((t) => t.stop()); return; }
-        const video = videoRef.current!;
-        video.srcObject = stream;
-        await video.play();
-        const track = stream.getVideoTracks()[0];
-        await tune(track, track.getCapabilities?.() as Caps | undefined, (c) => track.applyConstraints(c));
-        setReady(true);
-
-        const loop = async () => {
+      // Orqa kameralar ro'yxati (nomlari ruxsatdan keyin ko'rinadi)
+      const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+      const back = devs.filter((d) => !FRONT_RE.test(d.label));
+      const list = (back.length ? back : devs).map((d, i) => ({ id: d.deviceId, name: lensName(d.label, i) }));
+      if (stopped) return;
+      setLenses(list.length > 1 ? list : []);
+      let track = stream.getVideoTracks()[0];
+      // iPhone, birinchi marta: ko'p linzali virtual kamera bor bo'lsa — o'shanga o'tamiz (yaqindan fokus)
+      if (!deviceId && isIOS) {
+        const virt = back.find((d) => VIRTUAL_RE.test(d.label));
+        if (virt) localStorage.setItem(LS_DEVICE, virt.deviceId);   // keyingi safar darhol shu ochiladi
+        if (virt && virt.deviceId !== track.getSettings().deviceId) {
+          stream.getTracks().forEach((t) => t.stop());
+          stream = await openStream(virt.deviceId);
           if (stopped) return;
-          if (!busy.current && video.readyState >= 2) {
-            try {
-              const found = await detector.detect(video);
-              // Faqat ekrandagi ramka ichidagi kod. Video "object-fit: cover" bilan kesilgan —
-              // kod markazi video koordinatasidan ekran koordinatasiga o'giriladi.
-              const W = video.videoWidth, H = video.videoHeight;
-              const ew = video.clientWidth, eh = video.clientHeight;
-              const k = Math.max(ew / W, eh / H);
-              const ox = (W * k - ew) / 2, oy = (H * k - eh) / 2;
-              const inFrame = found.find((b) => {
-                const sx = ((b.boundingBox.x + b.boundingBox.width / 2) * k - ox) / ew;
-                const sy = ((b.boundingBox.y + b.boundingBox.height / 2) * k - oy) / eh;
-                return sx >= ROI.x && sx <= ROI.x + ROI.w && sy >= ROI.y && sy <= ROI.y + ROI.h;
-              });
-              if (inFrame?.rawValue) hit(inFrame.rawValue.trim());
-            } catch { /* kadr tayyor emas */ }
-          }
-          raf = requestAnimationFrame(() => { void loop(); });
-        };
-        void loop();
-      } else {
-        // ── Zaxira: html5-qrcode (iPhone Safari va eski brauzerlar)
-        await loadFallback();
-        if (stopped || !window.Html5Qrcode) return;
-        setFallback(true);
-        const qr = new window.Html5Qrcode('cam-h5', { formatsToSupport: H5_FORMATS, verbose: false });
-        h5Ref.current = qr;
-        await qr.start(
-          { facingMode: 'environment' },
-          {
-            fps: 20, disableFlip: true,
-            videoConstraints: { facingMode: 'environment', width: { ideal: 960 }, height: { ideal: 540 } },
-          },
-          (text) => { void hit(text.trim()); },
-          () => {},
-        );
-        if (stopped) { qr.stop().catch(() => {}); return; }
-        // Kutubxona yaratgan videoning o'z oqimi — zoom, fonar va fokus to'g'ridan-to'g'ri shu orqali
-        const v = document.querySelector<HTMLVideoElement>('#cam-h5 video');
-        const h5track = (v?.srcObject as MediaStream | null)?.getVideoTracks()[0] ?? null;
-        if (h5track) {
-          await tune(h5track, h5track.getCapabilities?.() as Caps | undefined, (c) => h5track.applyConstraints(c));
-        } else {
-          const caps = qr.getRunningTrackCapabilities?.() as Caps | undefined;
-          await tune(null, caps, (c) => qr.applyVideoConstraints?.(c) ?? Promise.resolve());
+          track = stream.getVideoTracks()[0];
         }
-        setReady(true);
       }
+      if (stopped) return;
+      const curLabel = devs.find((d) => d.deviceId === track.getSettings().deviceId)?.label ?? track.label;
+
+      const video = videoRef.current!;
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+      trackRef.current = track;
+
+      // Imkoniyatlar: uzluksiz avtofokus, zoom, fonar
+      const caps = track.getCapabilities?.() as Caps | undefined;
+      const adv: Adv = {};
+      if (caps?.focusMode?.includes('continuous')) adv.focusMode = 'continuous';
+      let z: ZoomState;
+      if (caps?.zoom && caps.zoom.max > caps.zoom.min) {
+        // Virtual kamerada zoom 1 = keng (0.5x) linza, 2 = asosiy — asosiydan boshlaymiz, makroga o'zi o'tadi
+        const base = VIRTUAL_RE.test(curLabel) && caps.zoom.max >= 2 ? 2 : Math.max(1, caps.zoom.min);
+        const value = Math.min(caps.zoom.max, base * 1.5);
+        z = { hw: true, min: caps.zoom.min, max: caps.zoom.max, base, value };
+        adv.zoom = value;
+      } else {
+        // Zoom yo'q — raqamli: video kattalashtirib ko'rsatiladi, o'quvchiga shu qism to'liq aniqlikda beriladi
+        z = { hw: false, min: 1, max: 3, base: 1, value: 1.5 };
+      }
+      setZoom(z);
+      if (caps?.torch) setTorch(false);
+      if (Object.keys(adv).length) await track.applyConstraints({ advanced: [adv] }).catch(() => {});
+
+      const decode = await decoderP;
+      if (stopped) return;
+      setReady(true);
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+      const rvfc = (video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }).requestVideoFrameCallback?.bind(video);
+      const next = () => { if (!stopped) raf = rvfc ? rvfc(() => { void tick(); }) : requestAnimationFrame(() => { void tick(); }); };
+
+      const tick = async () => {
+        if (stopped) return;
+        const W = video.videoWidth, H = video.videoHeight, ew = video.clientWidth, eh = video.clientHeight;
+        if (busy.current || video.readyState < 2 || !W || !ew) { next(); return; }
+        // Ekrandagi ramka → video koordinatasi (object-fit: cover + raqamli zoom markazdan)
+        const zs = zoomRef.current;
+        const dz = zs && !zs.hw ? zs.value : 1;
+        const k = Math.max(ew / W, eh / H) * dz;
+        let sx = (ROI.x * ew - ew / 2) / k + W / 2, sy = (ROI.y * eh - eh / 2) / k + H / 2;
+        let sw = (ROI.w * ew) / k, sh = (ROI.h * eh) / k;
+        sx = Math.max(0, sx); sy = Math.max(0, sy); sw = Math.min(W - sx, sw); sh = Math.min(H - sy, sh);
+        const f = Math.min(1, MAX_SIDE / Math.max(sw, sh));
+        const dw = Math.round(sw * f), dh = Math.round(sh * f);
+        if (canvas.width !== dw || canvas.height !== dh) { canvas.width = dw; canvas.height = dh; }
+        try {
+          ctx.drawImage(video, sx, sy, sw, sh, 0, 0, dw, dh);
+          const hits = await decode(canvas, ctx);
+          if (stopped) return;
+          // Bir nechta kod — ramka markaziga eng yaqini
+          const best = hits.sort((a, b) => Math.hypot(a.cx - .5, a.cy - .5) - Math.hypot(b.cx - .5, b.cy - .5))[0];
+          const code = best?.text.trim();
+          if (code) {
+            if (STRONG.has(fmtKey(best.format)) || weak.current === code) { weak.current = ''; void hit(code); }
+            else weak.current = code;
+          } else weak.current = '';
+        } catch { /* kadr tayyor emas */ }
+        next();
+      };
+      next();
     })().catch((e) => { if (!stopped) setError(errorText(e)); });
 
     return () => {
       stopped = true;
       cancelAnimationFrame(raf);
+      videoEl?.cancelVideoFrameCallback?.(raf);
       stream?.getTracks().forEach((t) => t.stop());
-      h5Ref.current?.stop().catch(() => {});
-      h5Ref.current = null;
       trackRef.current = null;
     };
-  }, [open, visible, hit]);
+  }, [open, visible, hit, deviceId]);
 
-  const apply = (c: Adv) => {
-    const t = trackRef.current;
-    if (t) return t.applyConstraints({ advanced: [c] }).catch(() => {});
-    return h5Ref.current?.applyVideoConstraints?.({ advanced: [c] } as MediaTrackConstraints).catch(() => {});
-  };
+  const apply = (c: Adv) => trackRef.current?.applyConstraints({ advanced: [c] }).catch(() => {});
 
-  // Ekranga bosish — shu nuqtaga fokus, keyin yana uzluksiz avtofokus
+  // Ekranga bosish — shu nuqtaga fokus, keyin yana uzluksiz avtofokus (Android; iPhone o'zi fokus qiladi)
   const tapFocus = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button')) return;      // tugma bosildi — fokus emas
     const t = trackRef.current;
@@ -276,25 +339,36 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
     });
   };
 
-  const toggleZoom = () => {
+  // Zoom: 1x → 1.5x → 2x → 3x → 1x (asosiy linzaga nisbatan, telefon chegarasida)
+  const cycleZoom = () => {
     if (!zoom) return;
-    // 1x ↔ ~2x (telefon chegarasida)
-    const next = zoom.value > zoom.min + 0.2 ? zoom.min : Math.min(zoom.max, 2);
-    setZoom({ ...zoom, value: next });
-    void apply({ zoom: next });
+    const steps = [1, 1.5, 2, 3].map((s) => Math.min(zoom.max, zoom.base * s)).filter((v, i, a) => a.indexOf(v) === i);
+    const i = steps.findIndex((s) => s > zoom.value + 0.05);
+    const value = i < 0 ? steps[0] : steps[i];
+    setZoom({ ...zoom, value });
+    if (zoom.hw) void apply({ zoom: value });
   };
   const toggleTorch = () => {
     if (torch === null) return;
     const v = !torch; setTorch(v); void apply({ torch: v });
   };
+  const nextLens = () => {
+    if (lenses.length < 2) return;
+    const cur = trackRef.current?.getSettings().deviceId ?? deviceId;
+    const i = lenses.findIndex((l) => l.id === cur);
+    const n = lenses[(i + 1) % lenses.length];
+    localStorage.setItem(LS_DEVICE, n.id);
+    setDeviceId(n.id);
+    setLast({ text: n.name, ok: true, key: Date.now() });
+  };
 
   if (!open) return null;
+  const zx = zoom ? zoom.value / zoom.base : 1;
   const panel = (
     <section className={`cam${inline ? '' : ' cam--float'}`} role="dialog" aria-label="Kamera bilan skanerlash">
       <div className="cam__view" onPointerUp={tapFocus}>
-        <video ref={videoRef} className="cam__video" playsInline muted autoPlay hidden={fallback} />
-        {/* Doim ko'rinadi (hidden emas): kutubxona ishga tushganda konteyner o'lchamini o'qiydi */}
-        <div id="cam-h5" className="cam__h5" />
+        <video ref={videoRef} className="cam__video" playsInline muted autoPlay
+               style={zoom && !zoom.hw && zoom.value !== 1 ? { transform: `scale(${zoom.value})` } : undefined} />
         {!error && (
           // key — har o'qishda ramka bir marta yashil/qizil yonib o'chadi (CSS animatsiya)
           <div className={`cam__frame${last ? (last.ok ? ' is-ok' : ' is-bad') : ''}`} key={last?.key ?? 0} aria-hidden="true">
@@ -310,9 +384,14 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
               <i className="fa-solid fa-bolt" aria-hidden="true" />
             </button>
           )}
+          {lenses.length > 1 && (
+            <button type="button" className="cam__btn" onClick={nextLens} aria-label="Boshqa linza">
+              <i className="fa-solid fa-camera-rotate" aria-hidden="true" />
+            </button>
+          )}
           {zoom && (
-            <button type="button" className="cam__btn cam__btn--txt" onClick={toggleZoom} aria-label="Yaqinlashtirish">
-              {zoom.value > zoom.min + 0.2 ? `${zoom.value.toFixed(1).replace('.0', '')}x` : '1x'}
+            <button type="button" className="cam__btn cam__btn--txt" onClick={cycleZoom} aria-label="Yaqinlashtirish">
+              {`${(Math.round(zx * 10) / 10).toString()}x`}
             </button>
           )}
           <button type="button" className="cam__btn" onClick={onClose} aria-label="Kamerani yopish">

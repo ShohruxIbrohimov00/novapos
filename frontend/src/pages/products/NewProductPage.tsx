@@ -22,10 +22,19 @@ let vkey = 0;
 const emptyVariant = (): Variant => ({ key: ++vkey, suffix: '', barcode: '', plu: '', qty: '', priceIn: '', priceOut: '' });
 
 /** Kod band emasligini mahalliy ro'yxatdan tekshirish (server ham tekshiradi) */
+// Bitta shtrix-kodning shakllari: UPC-A (12 xona) = EAN-13 "0" + 12 xona (serverdagi tekshiruv bilan bir xil)
+function codeForms(code: string): string[] {
+  if (/^\d{12}$/.test(code)) return [code, '0' + code];
+  if (/^0\d{12}$/.test(code)) return [code, code.slice(1)];
+  return [code];
+}
+
 function useCodeCheck(products: Product[]) {
   return useCallback((field: 'barcode' | 'short_code', code: string): Product | undefined => {
-    const c = code.trim();
-    return c ? products.find((p) => p[field] === c) : undefined;
+    const c = field === 'barcode' ? code.replace(/[\s\u200b-\u200f\u2060\ufeff]+/g, '') : code.trim();
+    if (!c) return undefined;
+    const forms = field === 'barcode' ? codeForms(c) : [c];
+    return products.find((p) => !!p[field] && forms.includes(p[field] as string));
   }, [products]);
 }
 
@@ -114,7 +123,7 @@ export function NewProductPage() {
 
   // Skaner: omborda bor tovar — darhol uning kirim sahifasiga; yangi — shtrix-kod maydoniga
   const onScan = useCallback((code: string) => {
-    const p = products.find((x) => x.barcode === code || x.short_code === code);
+    const p = taken('barcode', code) ?? taken('short_code', code);
     if (p) {
       toast.show(`"${p.name}" omborda bor — kirim qiling`, 'info');
       nav(`/products/${p.id}`);
@@ -130,7 +139,7 @@ export function NewProductPage() {
         return vs.map((v, j) => (j === i ? { ...v, barcode: code } : v));
       });
     }
-  }, [products, mode, nav, toast]);
+  }, [taken, mode, nav, toast]);
   useScanner(onScan);
 
   useEffect(() => { if (params.get('barcode')) nameRef.current?.focus(); }, [params]);

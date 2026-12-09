@@ -1,31 +1,27 @@
-/* ═══ Kamera skaneri — ingichka tasma ═══
-   Telefon (tik):     kassaning eng tepasida, butun kenglikda ~160 px, oddiy oqimda (position:fixed emas —
+/* ═══ Kamera skaneri ═══
+   Telefon (tik):     kassaning eng tepasida, butun kenglikda, ekranning ~45% i, oddiy oqimda (position:fixed emas —
                       iOS'da fixed panel klaviaturadan keyin siljib, tugmalari bosilmay qolardi).
    Telefon (yotiq):   tepada markazda, ixcham oyna — kassa ko'rinib turadi.
    Planshet/kompyuter: mahsulotlar ustida, pastki chap burchakda kichik oyna. */
 .cam {
   position: relative; z-index: 60; flex: none; width: 100%;
-  height: calc(160px + var(--safe-top)); padding-top: var(--safe-top);
+  /* Telefon (tik): ekranning ~45% i — kod aniq ko'rinadi, ostida savat ham qoladi */
+  height: calc(clamp(220px, 45vh, 400px) + var(--safe-top)); padding-top: var(--safe-top);
   background: #000; overflow: hidden;
 }
 @media (min-width: 768px), (min-width: 560px) and (max-height: 500px) {
-  .cam { position: absolute; top: auto; right: auto; left: var(--s4); bottom: var(--s4); width: 360px; height: 200px; padding: 0; border-radius: 14px; box-shadow: var(--sh-lg); }
+  .cam { position: absolute; top: auto; right: auto; left: var(--s4); bottom: var(--s4); width: 440px; height: 300px; padding: 0; border-radius: 14px; box-shadow: var(--sh-lg); }
 }
-/* Yotiq telefon: tepada, markazda (ekran kengligining yarmicha, past) */
+/* Yotiq telefon: tepada, markazda (ekran kengligining yarmicha) */
 @media (orientation: landscape) and (max-height: 500px) {
-  .cam { top: 6px; bottom: auto; left: 0; right: 0; margin: 0 auto; width: min(420px, 52%); height: min(150px, 40%); border-radius: 12px; }
+  .cam { top: 6px; bottom: auto; left: 0; right: 0; margin: 0 auto; width: min(460px, 56%); height: min(200px, 55%); border-radius: 12px; }
 }
 .cam__view { position: relative; width: 100%; height: 100%; overflow: hidden; touch-action: manipulation; }
-.cam__video, .cam__h5 { position: absolute !important; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.cam__video { object-fit: cover; }
-.cam__h5 video { width: 100% !important; height: 100% !important; object-fit: cover; display: block; }
-/* Kutubxonaning o'z ramkasi, soyasi va tugmalari — ko'rsatilmaydi (o'zimizning ramka bor) */
-.cam__h5 #qr-shaded-region, .cam__h5 img, .cam__h5 > div:not(:first-child) { display: none !important; }
-.cam__h5 canvas { display: none; }
+.cam__video { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; object-fit: cover; transform-origin: 50% 50%; }
 
-/* Ramka (ROI bilan bir xil: x 5%, y 12%, 90% × 76%) */
+/* Ramka (ROI bilan bir xil: x 6%, y 16%, 88% × 68%) */
 .cam__frame {
-  position: absolute; left: 5%; top: 12%; width: 90%; height: 76%;
+  position: absolute; left: 6%; top: 16%; width: 88%; height: 68%;
   border: 2px solid rgba(255, 255, 255, .9); border-radius: 10px;
   box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .25); pointer-events: none;
 }
@@ -69,5 +65,5 @@
   .cam.cam--float { left: auto; right: 16px; bottom: 16px; top: auto; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-  .cam.cam--float { top: 6px; bottom: auto; left: 0; right: 0; margin: 0 auto; width: min(420px, 52vw); height: min(150px, 40vh); }
+  .cam.cam--float { top: 6px; bottom: auto; left: 0; right: 0; margin: 0 auto; width: min(460px, 56vw); height: min(200px, 55vh); }
 }

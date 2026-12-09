@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy import and_, or_, func, desc
 from typing import List, Optional
 from datetime import datetime, timedelta
+import re
 import string
 import random
 import hashlib
@@ -324,13 +325,51 @@ def get_store_products(
     ).order_by(models.Product.name).offset(skip).limit(limit).all()
 
 
+_INVISIBLE = re.compile(r"[\s\x00-\x1f\x7f\u200b-\u200f\u2060\ufeff]+")
+
+
+def clean_barcode(code: Optional[str]) -> Optional[str]:
+    """Shtrix-koddagi bo'sh joy va ko'rinmas belgilarni olib tashlaydi (skaner ba'zan qo'shib yuboradi)."""
+    c = _INVISIBLE.sub("", code or "")
+    return c or None
+
+
+def barcode_variants(code: str) -> List[str]:
+    """Bitta jismoniy shtrix-kodning yozilish shakllari: UPC-A (12 xona) = EAN-13 '0' + 12 xona.
+    Kamera bir xil kodni 12 xonali, skaner 13 xonali o'qishi mumkin — ikkalasi bitta tovar."""
+    out = [code]
+    if code.isdigit():
+        if len(code) == 12:
+            out.append("0" + code)
+        elif len(code) == 13 and code.startswith("0"):
+            out.append(code[1:])
+    return out
+
+
+def find_barcode_owner(db: Session, store_id: int, code: Optional[str],
+                       exclude_id: Optional[int] = None) -> Optional[models.Product]:
+    """Shu do'konda bu shtrix-kodli (o'chirilmagan) tovar bormi — UPC/EAN shakllari ham hisobga olinadi."""
+    code = clean_barcode(code)
+    if not code:
+        return None
+    q = db.query(models.Product).filter(
+        models.Product.store_id   == store_id,
+        models.Product.is_deleted == False,
+        models.Product.barcode.in_(barcode_variants(code)),
+    )
+    if exclude_id is not None:
+        q = q.filter(models.Product.id != exclude_id)
+    return q.first()
+
+
 def get_product_by_identifier(db: Session, store_id: int, identifier: str) -> Optional[models.Product]:
+    code = clean_barcode(identifier) or identifier
     return db.query(models.Product).filter(
         models.Product.store_id   == store_id,
         models.Product.is_deleted == False,
         or_(
-            models.Product.barcode    == identifier,
-            models.Product.short_code == identifier,
+            models.Product.barcode.in_(barcode_variants(code)),
+            models.Product.short_code == code,
         ),
     ).first()
 
