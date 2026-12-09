@@ -11,7 +11,7 @@
  *   ✅ Oflayn sotuvlar client_uid bilan — ikki marta yozilmaydi
  */
 
-const VER      = '8.16.0';
+const VER      = '8.17.0';
 const C_STATIC = `nova-static-${VER}`;
 const C_PAGES  = `nova-pages-${VER}`;
 const C_API    = `nova-api-${VER}`;
@@ -86,10 +86,14 @@ async function _cacheAppAssets(html) {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(
-        keys.filter(k => !ALL_C.includes(k)).map(k => caches.delete(k))
-      ))
-      .then(() => self.clients.claim())
+      .then(async keys => {
+        const old = keys.filter(k => !ALL_C.includes(k));
+        await Promise.all(old.map(k => caches.delete(k)));
+        await self.clients.claim();
+        // Eski versiya o'rnida yangisi — ochiq oynalarga "yangi versiya tayyor".
+        // (Yangi SW sahifani o'rnatishda o'zi keshga oladi — build taqqoslash bu holatda farqni ko'rmasdi.)
+        if (old.some(k => k.startsWith('nova-'))) _notify({ type: 'APP_UPDATE_READY' });
+      })
   );
 });
 
