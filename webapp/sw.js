@@ -11,10 +11,14 @@
  *   ✅ Oflayn sotuvlar client_uid bilan — ikki marta yozilmaydi
  */
 
-const VER      = '8.15.0';
+const VER      = '8.16.0';
 const C_STATIC = `nova-static-${VER}`;
 const C_PAGES  = `nova-pages-${VER}`;
-const C_API    = `nova-api-${VER}`;
+// API keshi versiyasiz: ilova yangilanganda internetsiz ma'lumotlar (mijozlar, smena, hisobot) o'chmaydi.
+// Faqat tizimdan chiqishda tozalanadi (CLEAR_API_CACHE).
+const C_API    = 'nova-api-data';
+// Zaif internet: shuncha kutib, keshdagi javob beriladi (tarmoq javobi fonda keshni yangilaydi)
+const NET_WAIT = 3500;
 const ALL_C    = [C_STATIC, C_PAGES, C_API];
 
 const STATIC_FILES = [
@@ -47,7 +51,8 @@ const PAGES = [
 const API_CACHEABLE = [
   '/api/reports', '/api/products', '/api/customers', '/api/suppliers',
   '/api/employees', '/api/stores', '/api/auth/me', '/api/subscriptions',
-  '/api/sales/history', '/api/superadmin',
+  '/api/sales/history', '/api/sales/summary', '/api/sales/returns', '/api/shifts', '/api/stock',
+  '/api/superadmin',
 ];
 
 // ─── INSTALL ─────────────────────────────────────────────────
@@ -124,24 +129,36 @@ function _offlineJson() {
   });
 }
 
+async function _fromCache(req) {
+  const cached = await caches.match(req, { cacheName: C_API });
+  if (!cached) return null;
+  const h = new Headers(cached.headers); h.set('X-SW-Cache', '1'); h.delete('X-New-Token');
+  return new Response(await cached.blob(), { status: 200, headers: h });
+}
+
 async function _apiNetworkFirst(req, url) {
   const cacheable = API_CACHEABLE.some(p => url.pathname.startsWith(p));
-  try {
-    const res = await fetch(req);
-    if (cacheable && res.status === 200) {
+  if (!cacheable) {
+    try { return await fetch(req); } catch { return _offlineJson(); }
+  }
+  // Avval tarmoq (doim yangi ma'lumot). Internet sust bo'lsa — NET_WAIT dan keyin keshdagisi,
+  // tarmoq javobi kelganda kesh baribir yangilanadi (keyingi ochilishda yangi bo'ladi).
+  const net = fetch(req).then(async res => {
+    if (res.status === 200) {
       const cache = await caches.open(C_API);
-      cache.put(req, res.clone());
+      await cache.put(req, res.clone());
     }
     return res;
+  });
+  const slow = new Promise(r => setTimeout(() => r('slow'), NET_WAIT));
+  try {
+    const first = await Promise.race([net, slow]);
+    if (first !== 'slow') return first;
+    const cached = await _fromCache(req);
+    if (cached) { net.catch(() => {}); return cached; }
+    return await net;
   } catch {
-    if (cacheable) {
-      const cached = await caches.match(req, { cacheName: C_API });
-      if (cached) {
-        const h = new Headers(cached.headers); h.set('X-SW-Cache', '1');
-        return new Response(await cached.blob(), { status: 200, headers: h });
-      }
-    }
-    return _offlineJson();
+    return (await _fromCache(req)) || _offlineJson();
   }
 }
 

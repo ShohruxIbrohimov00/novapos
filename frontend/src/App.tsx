@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { AppLockGate } from '@/components/AppLock';
@@ -6,23 +6,27 @@ import { SetupGate } from '@/components/SetupGate';
 import { ConfirmProvider, ToastProvider } from '@/components/ui';
 import { AuthPage } from '@/pages/auth/AuthPage';
 import { CustomersPage } from '@/pages/customers/CustomersPage';
-import { CustomerHistoryPage } from '@/pages/customers/CustomerHistoryPage';
 import { PosPage } from '@/pages/pos/PosPage';
-import { SuperDashboard } from '@/pages/superadmin/SuperDashboard';
-import { SuperRequests } from '@/pages/superadmin/SuperRequests';
-import { SuperStores } from '@/pages/superadmin/SuperStores';
-import { SuperCatalog } from '@/pages/superadmin/SuperCatalog';
 import { getUser, isAdmin } from '@/lib/auth';
-import { ReportsPage } from '@/pages/reports/ReportsPage';
 import { SalesPage } from '@/pages/sales/SalesPage';
-import { SettingsPage } from '@/pages/settings/SettingsPage';
-import { AiScanPage } from '@/pages/products/AiScanPage';
-import { NewProductPage } from '@/pages/products/NewProductPage';
-import { ProductDetailPage } from '@/pages/products/ProductDetailPage';
-import { ProductsPage } from '@/pages/products/ProductsPage';
-import { SupplyHistoryPage } from '@/pages/products/SupplyHistoryPage';
-import { SupplyDocPage } from '@/pages/products/SupplyDocPage';
-import { InventoryListPage, InventoryPage } from '@/pages/products/InventoryPage';
+
+// Kam ishlatiladigan sahifalar alohida bo'laklarda — ilova tezroq ochiladi (kassa darhol).
+// Hamma bo'laklar Service Worker'da oldindan keshlanadi — internetsiz ham ochiladi.
+const SuperDashboard = lazy(() => import('@/pages/superadmin/SuperDashboard').then((m) => ({ default: m.SuperDashboard })));
+const SuperRequests = lazy(() => import('@/pages/superadmin/SuperRequests').then((m) => ({ default: m.SuperRequests })));
+const SuperStores = lazy(() => import('@/pages/superadmin/SuperStores').then((m) => ({ default: m.SuperStores })));
+const SuperCatalog = lazy(() => import('@/pages/superadmin/SuperCatalog').then((m) => ({ default: m.SuperCatalog })));
+const ReportsPage = lazy(() => import('@/pages/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })));
+const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const AiScanPage = lazy(() => import('@/pages/products/AiScanPage').then((m) => ({ default: m.AiScanPage })));
+const NewProductPage = lazy(() => import('@/pages/products/NewProductPage').then((m) => ({ default: m.NewProductPage })));
+const ProductDetailPage = lazy(() => import('@/pages/products/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage })));
+const ProductsPage = lazy(() => import('@/pages/products/ProductsPage').then((m) => ({ default: m.ProductsPage })));
+const SupplyHistoryPage = lazy(() => import('@/pages/products/SupplyHistoryPage').then((m) => ({ default: m.SupplyHistoryPage })));
+const SupplyDocPage = lazy(() => import('@/pages/products/SupplyDocPage').then((m) => ({ default: m.SupplyDocPage })));
+const CustomerHistoryPage = lazy(() => import('@/pages/customers/CustomerHistoryPage').then((m) => ({ default: m.CustomerHistoryPage })));
+const InventoryListPage = lazy(() => import('@/pages/products/InventoryPage').then((m) => ({ default: m.InventoryListPage })));
+const InventoryPage = lazy(() => import('@/pages/products/InventoryPage').then((m) => ({ default: m.InventoryPage })));
 
 /**
  * Butun ilova /app/... manzilida. Eski manzillar (/pos, /products, /login ...) server va
@@ -38,6 +42,10 @@ function AdminOnly({ children }: { children: ReactNode }) {
   return isAdmin() ? <>{children}</> : <Navigate to="/pos" replace />;
 }
 
+function PageLoading() {
+  return <div className="page-loading" role="status" aria-label="Yuklanmoqda"><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /></div>;
+}
+
 export function App() {
   return (
     <BrowserRouter basename="/app">
@@ -47,7 +55,7 @@ export function App() {
             {/* Kirish sahifalari — menyusiz */}
             <Route path="/login" element={<AuthPage />} />
             <Route path="/register" element={<AuthPage />} />
-            <Route element={<AppLockGate><SetupGate><AppShell><Outlet /></AppShell></SetupGate></AppLockGate>}>
+            <Route element={<AppLockGate><SetupGate><AppShell><Suspense fallback={<PageLoading />}><Outlet /></Suspense></AppShell></SetupGate></AppLockGate>}>
               <Route path="/pos" element={<PosPage />} />
               <Route path="/customers" element={<CustomersPage />} />
               <Route path="/customers/:id" element={<CustomerHistoryPage />} />

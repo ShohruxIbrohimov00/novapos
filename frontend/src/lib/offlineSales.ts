@@ -70,7 +70,7 @@ export async function syncOfflineSales(): Promise<number> {
     const all = await getAll<OfflineRecord>('offline_sales');
     for (const r of all.filter((x) => x.status === 'pending' || x.status === 'failed')) {
       try {
-        await api('/api/sales/checkout', 'POST', r.data);
+        await api('/api/sales/checkout', 'POST', r.data, { timeoutMs: 20000 });
         await del('offline_sales', r.local_id!);
         sent++;
       } catch (e) {

@@ -33,7 +33,8 @@ function detailToMessage(detail: unknown): string {
 
 const AUTH_CALL = /^\/api\/auth\/(login|login-pin|register-store|device-login|device\/forget)/;
 
-export async function api<T = unknown>(path: string, method: Method = 'GET', body?: unknown): Promise<T> {
+/** timeoutMs — shuncha kutib javob bo'lmasa "internet yo'q" deb hisoblanadi (zaif tarmoqda osilib qolmaslik uchun) */
+export async function api<T = unknown>(path: string, method: Method = 'GET', body?: unknown, opts?: { timeoutMs?: number }): Promise<T> {
   const url = path.startsWith('/api') ? path : `/api${path}`;
   // O'zgartirish so'rovlari internetsiz darhol rad etiladi.
   // O'qish (GET) esa baribir yuboriladi — Service Worker javobni keshdan beradi.
@@ -45,15 +46,20 @@ export async function api<T = unknown>(path: string, method: Method = 'GET', bod
   if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
 
   let res: Response;
+  const ctl = opts?.timeoutMs ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), opts!.timeoutMs) : undefined;
   try {
     res = await fetch(url, {
       method,
       headers,
       cache: 'no-store',
+      signal: ctl?.signal,
       body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError("Internet aloqasi yo'q", 0, true);
+  } finally {
+    clearTimeout(timer);
   }
   // Service Worker: tarmoq yo'q va keshda ham yo'q
   if (res.headers.get('X-SW-Offline')) throw new ApiError("Internet aloqasi yo'q", 0, true);

@@ -8,6 +8,7 @@ import { isImpersonating, logout as doLogout } from '@/lib/session';
 import { isActive, navLinks, type NavLink } from './nav';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { useExit } from '@/components/useExit';
+import { startOfflineCare } from '@/lib/offlineCare';
 import './shell.css';
 
 const ROLE_LABEL: Record<string, string> = { admin: "Do'kon egasi", sotuvchi: 'Sotuvchi', cashier: 'Sotuvchi', super_admin: 'SuperAdmin' };
@@ -50,6 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [theme, toggleTheme] = useTheme();
   const [lang, setLang] = useLang();
   const online = useOnline();
+  useEffect(() => { startOfflineCare(); }, []);      // internetsizga tayyorgarlik va sotuvlar navbati — fonda
 
   const isSuper = user?.role === 'super_admin';
   const logout = useExit(isSuper ? 'SuperAdmin paneldan chiqmoqchimisiz?' : undefined);

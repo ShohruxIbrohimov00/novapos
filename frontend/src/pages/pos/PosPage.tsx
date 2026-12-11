@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { getUser, isAdmin } from '@/lib/auth';
 import { newClientUid, pendingCount, queueOfflineSale, syncOfflineSales, type SalePayload } from '@/lib/offlineSales';
+import { SYNCED_EVENT } from '@/lib/offlineCare';
 import { useConfirm, useToast } from '@/components/ui';
 import { CameraScanner } from '@/components/CameraScanner';
 import { CartPanel, CartTools } from './CartPanel';
@@ -84,8 +85,15 @@ export function PosPage() {
   useEffect(() => {
     flushOffline();
     window.addEventListener('online', flushOffline);
-    return () => window.removeEventListener('online', flushOffline);
-  }, [flushOffline]);
+    // Fonda (lib/offlineCare) yuborilganda — hisoblagich va qoldiqlar yangilanadi
+    const onSynced = (e: Event) => {
+      const sent = (e as CustomEvent<number>).detail;
+      if (sent) { toast.show(`${sent} ta oflayn sotuv serverga yuborildi`, 'success'); refresh(); }
+      void pendingCount().then(setPending);
+    };
+    window.addEventListener(SYNCED_EVENT, onSynced);
+    return () => { window.removeEventListener('online', flushOffline); window.removeEventListener(SYNCED_EVENT, onSynced); };
+  }, [flushOffline, toast, refresh]);
 
   // ── Savatdagi soni (kartochkalarda ko'rsatiladi) va "qo'shildi" belgisi
   const inCart = useMemo(() => {
@@ -189,7 +197,9 @@ export function PosPage() {
 
     setBusy(true);
     try {
-      const res = await api<{ receipt_number: string; receipt_label?: string; created_at: string; total_amount: number }>('/api/sales/checkout', 'POST', payload);
+      const res = await api<{ receipt_number: string; receipt_label?: string; created_at: string; total_amount: number }>('/api/sales/checkout', 'POST', payload,
+        // Zaif internet: 12 soniyada javob bo'lmasa — navbatga (server client_uid bo'yicha takrorni yozmaydi)
+        { timeoutMs: 12000 });
       done({ ...base, number: res.receipt_label ?? res.receipt_number, date: res.created_at, total: res.total_amount });
       if (!shift) loadShift();                // smena yo'q edi — server avtomatik ochdi
     } catch (e) {
