@@ -8,7 +8,7 @@ NovaPOS — Dependencies v2.0
   ✅ require_super_admin  — faqat super_admin
 """
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from jose import JWTError, jwt
@@ -26,6 +26,7 @@ SECRET_KEY = load_secret_key()
 ALGORITHM  = "HS256"
 
 security = HTTPBearer()
+_RENEW_BELOW = 20 * 24 * 3600     # token shundan kam qolsa — yangilanadi
 
 
 # ─── HTTP: JWT → Employee ─────────────────────────────────────
@@ -65,6 +66,7 @@ def _check_store_subscription(employee: models.Employee, path: str) -> None:
 
 async def get_current_employee(
     request: Request,
+    response: Response,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db),
 ) -> models.Employee:
@@ -101,6 +103,18 @@ async def get_current_employee(
     request.state.sid = str(sid) if sid else None
 
     _check_store_subscription(employee, request.url.path)
+
+    # ✅ Sirpanuvchi sessiya: faol qurilmaning tokeni 20 kundan kam qolsa — yangisi beriladi (X-New-Token).
+    # Kassa har kuni ishlaydi — 30 kunda bir "kutilmaganda chiqarib yuborish" bo'lmaydi
+    # (internetsiz paytda PIN bilan ochish ham token tirik bo'lishiga bog'liq).
+    if sid:
+        try:
+            left = float(payload.get("exp", 0)) - datetime.now(timezone.utc).timestamp()
+            if left < _RENEW_BELOW:
+                response.headers["X-New-Token"] = create_access_token(
+                    employee, payload.get("store_id", employee.store_id), str(sid))
+        except Exception:
+            pass
 
     # last_seen_at — daqiqada ko'pi bilan bir marta yoziladi (har so'rovda bazaga yozish sekinlashtiradi)
     now = now_tashkent()

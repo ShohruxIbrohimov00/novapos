@@ -2,7 +2,8 @@
 // - Token qo'shiladi (eski sahifalar bilan bir xil localStorage kaliti)
 // - 401 → /login, 402 → Sozlamalar → Obuna
 // - Internet yo'qligi alohida xato turi (ApiError.offline)
-import { clearSession, getToken } from './auth';
+import { clearSession, getToken, setToken } from './auth';
+import { setAuthToken } from './db';
 
 export class ApiError extends Error {
   status: number;
@@ -56,6 +57,10 @@ export async function api<T = unknown>(path: string, method: Method = 'GET', bod
   }
   // Service Worker: tarmoq yo'q va keshda ham yo'q
   if (res.headers.get('X-SW-Offline')) throw new ApiError("Internet aloqasi yo'q", 0, true);
+
+  // Server sessiyani uzaytirdi — yangi token (SW fondagi yuborish uchun IDB'ga ham)
+  const fresh = res.headers.get('X-New-Token');
+  if (fresh && res.ok && getToken() === token) { setToken(fresh); void setAuthToken(fresh); }
 
   const isJson = (res.headers.get('content-type') || '').includes('application/json');
   const data = isJson ? await res.json().catch(() => null) : null;

@@ -4,6 +4,7 @@ import { money } from '@/lib/format';
 import { Button, Field, Modal, useToast } from '@/components/ui';
 import { applyKey, Numpad } from './Numpad';
 import { hasKeyboard } from '@/lib/device';
+import { useBreakpoint } from '@/lib/useBreakpoint';
 
 export type PayMethod = 'naqd' | 'plastik' | 'nasiya' | 'aralash';
 import { matchCustomer, type Customer } from '@/pages/customers/types';
@@ -44,6 +45,9 @@ function roundOptions(total: number): { value: number; delta: number }[] {
 }
 
 export function CheckoutModal({ open, total: cartTotal, busy, onClose, onSubmit }: Props) {
+  // Ekranda o'zimizning raqam paneli bor (planshet, yotqizilgan telefon) va sensorli qurilma —
+  // telefonning o'z klaviaturasi chiqmaydi (aks holda ikkalasi birdan chiqib, oynani yopadi)
+  const padOnly = useBreakpoint() !== 'phone' && !hasKeyboard();
   const toast = useToast();
   const [method, setMethod] = useState<PayMethod>('naqd');
   // Yaxlitlash — to'lanadigan summa shundan keyin (hamma hisob "total" bo'yicha)
@@ -221,12 +225,12 @@ export function CheckoutModal({ open, total: cartTotal, busy, onClose, onSubmit 
         <div className="co-pay">
           <div className="co-pay__input">
             {method === 'aralash' && (
-              <Field ref={cardRef} label="Karta orqali" money inputMode="numeric" icon="fa-credit-card"
+              <Field ref={cardRef} label="Karta orqali" money inputMode={padOnly ? 'none' : 'numeric'} icon="fa-credit-card"
                      value={card} onChange={(e) => onCard(e.target.value.replace(/\D/g, ''))} onFocus={() => setPadTarget('card')}
                      hint={cardNum > 0 && cardNum < total ? `Naqd qismi: ${money(cashDue)}` : undefined}
                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); paidRef.current?.focus(); paidRef.current?.select(); } }} />
             )}
-            <Field ref={paidRef} label={method === 'nasiya' ? "Hozir to'ladi (ixtiyoriy)" : method === 'aralash' ? 'Naqd berdi' : 'Mijoz bergan pul'} money inputMode="numeric"
+            <Field ref={paidRef} label={method === 'nasiya' ? "Hozir to'ladi (ixtiyoriy)" : method === 'aralash' ? 'Naqd berdi' : 'Mijoz bergan pul'} money inputMode={padOnly ? 'none' : 'numeric'}
                    icon={method === 'aralash' ? 'fa-money-bill-wave' : undefined}
                    value={paid} placeholder="0" onChange={(e) => setPaid(e.target.value.replace(/\D/g, ''))}
                    onFocus={(e) => { setPadTarget('paid'); e.target.select(); }}

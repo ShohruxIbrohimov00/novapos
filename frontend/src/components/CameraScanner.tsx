@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { cameraHelpSteps, cameraState, markCameraOk, onCameraChange, requestCamera, type CamState } from '@/lib/permissions';
 import './camera.css';
 
 /* ═══════════════════════════════════════════════════════════
@@ -97,6 +98,9 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
   const [torch, setTorch] = useState<boolean | null>(null);   // null — fonar yo'q
   const [fallback, setFallback] = useState(false);   // html5-qrcode (BarcodeDetector yo'q brauzer)
   const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
+  // Kamera ruxsati: granted — ishga tushadi; prompt/unknown — avval tushuntirish va tugma; denied — yo'riqnoma
+  const [perm, setPerm] = useState<CamState | null>(null);
+  const [asking, setAsking] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
   const h5Ref = useRef<Html5QrcodeInstance | null>(null);
@@ -149,8 +153,24 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [open, onClose]);
 
+  // Ochilganda ruxsat holati tekshiriladi; sozlamalarda o'zgarsa — darhol ko'rinadi
   useEffect(() => {
-    if (!open || !visible) return;
+    if (!open) { setPerm(null); return; }
+    let off = false;
+    void cameraState().then((s) => { if (!off) setPerm(s); });
+    const unsub = onCameraChange((s) => setPerm(s));
+    return () => { off = true; unsub(); };
+  }, [open, visible]);
+
+  const ask = async () => {
+    setAsking(true);
+    const s = await requestCamera();
+    setAsking(false);
+    setPerm(s === 'unknown' ? 'granted' : s);     // unknown — kamera band/topilmadi: ishga tushib, aniq xato ko'rsatiladi
+  };
+
+  useEffect(() => {
+    if (!open || !visible || perm !== 'granted') return;
     let stopped = false;
     let raf = 0;
     let stream: MediaStream | null = null;
@@ -190,6 +210,7 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
         const track = stream.getVideoTracks()[0];
         await tune(track, track.getCapabilities?.() as Caps | undefined, (c) => track.applyConstraints(c));
         setReady(true);
+        markCameraOk(true);
 
         const loop = async () => {
           if (stopped) return;
@@ -241,7 +262,11 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
         }
         setReady(true);
       }
-    })().catch((e) => { if (!stopped) setError(errorText(e)); });
+    })().catch((e) => {
+      if (stopped) return;
+      if ((e as { name?: string })?.name === 'NotAllowedError') { markCameraOk(false); setPerm('denied'); return; }
+      setError(errorText(e));
+    });
 
     return () => {
       stopped = true;
@@ -251,7 +276,7 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
       h5Ref.current = null;
       trackRef.current = null;
     };
-  }, [open, visible, hit]);
+  }, [open, visible, perm, hit]);
 
   const apply = (c: Adv) => {
     const t = trackRef.current;
@@ -295,14 +320,33 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
         <video ref={videoRef} className="cam__video" playsInline muted autoPlay hidden={fallback} />
         {/* Doim ko'rinadi (hidden emas): kutubxona ishga tushganda konteyner o'lchamini o'qiydi */}
         <div id="cam-h5" className="cam__h5" />
-        {!error && (
+        {perm !== null && perm !== 'granted' && (
+          <div className="cam__perm" role="alert">
+            {perm === 'denied' ? (
+              <>
+                <b><i className="fa-solid fa-video-slash" aria-hidden="true" /> Kameraga ruxsat yo'q</b>
+                <ol>{cameraHelpSteps().map((t) => <li key={t}>{t}</li>)}</ol>
+                <button type="button" className="cam__permbtn" onClick={ask} disabled={asking}>Qayta tekshirish</button>
+              </>
+            ) : (
+              <>
+                <b><i className="fa-solid fa-camera" aria-hidden="true" /> Shtrix-kodni kamera bilan o'qish</b>
+                <p>Telefon ruxsat so'raydi — <u>"Ilovadan foydalanilganda"</u> (yoki "Ruxsat berish") ni tanlang. "Faqat shu safar" tanlansa, keyingi safar yana so'raydi.</p>
+                <button type="button" className="cam__permbtn" onClick={ask} disabled={asking}>
+                  {asking ? <i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> : <i className="fa-solid fa-check" aria-hidden="true" />} Kameraga ruxsat berish
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {perm === 'granted' && !error && (
           // key — har o'qishda ramka bir marta yashil/qizil yonib o'chadi (CSS animatsiya)
           <div className={`cam__frame${last ? (last.ok ? ' is-ok' : ' is-bad') : ''}`} key={last?.key ?? 0} aria-hidden="true">
             {ready && <span className="cam__laser" />}
           </div>
         )}
         {error && <p className="cam__error" role="alert"><i className="fa-solid fa-video-slash" aria-hidden="true" />{error}</p>}
-        {!ready && !error && <p className="cam__wait"><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> Kamera…</p>}
+        {perm === 'granted' && !ready && !error && <p className="cam__wait"><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> Kamera…</p>}
 
         <div className="cam__tools">
           {torch !== null && (

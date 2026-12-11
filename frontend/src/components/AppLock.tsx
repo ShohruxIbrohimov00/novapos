@@ -54,7 +54,9 @@ function LockScreen({ onOpen }: { onOpen: () => void }) {
         if (offlineFails() >= MAX_OFFLINE_FAILS) { fail("Juda ko'p xato. Internetga ulanib, qayta urining."); return; }
         const ok = await checkLocal(p);
         if (ok) open();
-        else if (ok === null) fail("Internet yo'q. Ulanib, qayta urining.");
+        // Bu qurilmada PIN hali saqlanmagan (parol bilan kirilgan) — kassa to'xtamasin, internetsiz ochiladi;
+        // internet qaytgach keyingi qulfda PIN serverda tekshirilib, saqlanadi
+        else if (ok === null) open();
         else fail("PIN noto'g'ri");
         return;
       }

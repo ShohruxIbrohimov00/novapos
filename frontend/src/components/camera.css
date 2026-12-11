@@ -71,3 +71,19 @@
 @media (orientation: landscape) and (max-height: 500px) {
   .cam.cam--float { top: 6px; bottom: auto; left: 0; right: 0; margin: 0 auto; width: min(420px, 52vw); height: min(150px, 40vh); }
 }
+
+/* Ruxsat so'rash / yo'riqnoma — kamera panelining o'zida */
+.cam__perm {
+  position: absolute; inset: 0; z-index: 3; overflow-y: auto;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: 16px 18px 16px; background: rgba(10, 12, 16, .92); color: #fff; text-align: center; font-size: 14px; line-height: 1.4;
+}
+.cam__perm b { font-size: 16px; display: inline-flex; gap: 8px; align-items: center; }
+.cam__perm p { margin: 0; max-width: 420px; color: rgba(255, 255, 255, .85); }
+.cam__perm ol { margin: 0; padding-left: 20px; max-width: 440px; text-align: left; color: rgba(255, 255, 255, .88); }
+.cam__perm li + li { margin-top: 4px; }
+.cam__permbtn {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px;
+  background: var(--primary); color: #fff; font-weight: 800; font-size: 15px; cursor: pointer;
+}
+.cam__permbtn:disabled { opacity: .7; }

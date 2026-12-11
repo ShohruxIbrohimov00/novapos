@@ -2,27 +2,21 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { getUser, isAdmin, setToken } from '@/lib/auth';
 import { cleanNumInput } from '@/lib/format';
-import { logout } from '@/lib/session';
-import { Badge, Button, Field, Modal, useConfirm, useToast } from '@/components/ui';
+import { useExit } from '@/components/useExit';
+import { Badge, Button, Field, Modal, useToast } from '@/components/ui';
 import type { Me, StoreInfo } from './types';
 import { DevicesModal } from './Devices';
 
 const ROLE: Record<string, string> = { admin: "Do'kon egasi", sotuvchi: 'Sotuvchi', cashier: 'Sotuvchi', super_admin: 'SuperAdmin' };
 
 export function Profile({ me }: { me: Me | null }) {
-  const toast = useToast();
-  const confirm = useConfirm();
   const u = me ?? getUser();
   const [pinOpen, setPinOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const [devOpen, setDevOpen] = useState(false);
   const name = (me?.full_name ?? getUser()?.full_name) || 'Foydalanuvchi';
 
-  const out = async () => {
-    if (!(await confirm({ title: 'Tizimdan chiqish', message: 'Kassadan chiqmoqchimisiz?', confirmText: 'Chiqish', danger: true }))) return;
-    const r = await logout();
-    if (!r.ok) toast.show(`${r.pending} ta oflayn sotuv hali serverga yuborilmagan. Internetga ulanib, yuborilishini kuting.`, 'error');
-  };
+  const out = useExit();
 
   return (
     <section className="st-card" aria-labelledby="st-profile">

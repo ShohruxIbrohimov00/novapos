@@ -90,3 +90,18 @@ export async function checkLocal(pin: string): Promise<boolean | null> {
   if (!ok) { try { localStorage.setItem(FAILS, String(offlineFails() + 1)); } catch { /* yopiq */ } }
   return ok;
 }
+
+/**
+ * O'rnatilgan ilovada "Chiqish" — sessiya o'chirilmaydi, ilova qulflanadi: keyingi safar PIN bilan
+ * (internetsiz ham) ochiladi. To'liq chiqish — qulf ekranidagi "Boshqa foydalanuvchi".
+ */
+export function canLock(): boolean {
+  if (!standalone() || !tokenValid()) return false;
+  const u = getUser();
+  return !!u && u.role !== 'super_admin' && !isImpersonating();
+}
+
+export function lockNow(): void {
+  try { sessionStorage.removeItem(UNLOCKED); } catch { /* yopiq */ }
+  location.replace('/app/pos');
+}

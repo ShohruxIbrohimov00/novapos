@@ -4,10 +4,10 @@ import { Link, useLocation } from 'react-router-dom';
 import { getUser } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
 import { useLang } from '@/lib/i18n';
-import { useConfirm, useToast } from '@/components/ui';
 import { isImpersonating, logout as doLogout } from '@/lib/session';
 import { isActive, navLinks, type NavLink } from './nav';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { useExit } from '@/components/useExit';
 import './shell.css';
 
 const ROLE_LABEL: Record<string, string> = { admin: "Do'kon egasi", sotuvchi: 'Sotuvchi', cashier: 'Sotuvchi', super_admin: 'SuperAdmin' };
@@ -50,16 +50,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [theme, toggleTheme] = useTheme();
   const [lang, setLang] = useLang();
   const online = useOnline();
-  const confirm = useConfirm();
 
-  const toast = useToast();
   const isSuper = user?.role === 'super_admin';
-  const logout = async () => {
-    const ok = await confirm({ title: 'Tizimdan chiqish', message: isSuper ? 'SuperAdmin paneldan chiqmoqchimisiz?' : 'Kassadan chiqmoqchimisiz?', confirmText: 'Chiqish', danger: true });
-    if (!ok) return;
-    const r = await doLogout();
-    if (!r.ok) toast.show(`${r.pending} ta oflayn sotuv hali serverga yuborilmagan. Internetga ulanib, yuborilishini kuting.`, 'error');
-  };
+  const logout = useExit(isSuper ? 'SuperAdmin paneldan chiqmoqchimisiz?' : undefined);
 
   const support = isImpersonating();
   return (

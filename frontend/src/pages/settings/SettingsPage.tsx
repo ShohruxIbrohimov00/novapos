@@ -2,13 +2,13 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { getUser, isAdmin } from '@/lib/auth';
-import { logout } from '@/lib/session';
+import { useExit } from '@/components/useExit';
 import { getPrinterSettings } from '@/lib/printer';
 import { getScaleSettings } from '@/lib/scale';
 import { useAsync } from '@/lib/useAsync';
 import { useBreakpoint, usePhoneLandscape } from '@/lib/useBreakpoint';
 import { useInstall } from '@/lib/install';
-import { Page, useConfirm, useToast } from '@/components/ui';
+import { Page } from '@/components/ui';
 import { Profile, StoreSection } from './Account';
 import { Employees } from './Employees';
 import { Printer } from './Printer';
@@ -41,8 +41,6 @@ export function SettingsPage() {
   const { sec } = useParams<{ sec?: Sec }>();
   const nav = useNavigate();
   const loc = useLocation();
-  const toast = useToast();
-  const confirm = useConfirm();
   const desktop = useBreakpoint() === 'desktop';
   // Kompyuter va yotqizilgan telefon: chapda bo'limlar, o'ngda tanlangan bo'lim (yonma-yon)
   const landscape = usePhoneLandscape();
@@ -95,11 +93,7 @@ export function SettingsPage() {
   const allowed = items.some((i) => i.key === sec);
   const active: Sec | null = sec && allowed ? sec : split ? 'profile' : null;
 
-  const out = async () => {
-    if (!(await confirm({ title: 'Tizimdan chiqish', message: 'Kassadan chiqmoqchimisiz?', confirmText: 'Chiqish', danger: true }))) return;
-    const r = await logout();
-    if (!r.ok) toast.show(`${r.pending} ta oflayn sotuv hali serverga yuborilmagan. Internetga ulanib, yuborilishini kuting.`, 'error');
-  };
+  const out = useExit();
 
   const content: Record<Sec, ReactNode> = {
     profile: <Profile me={me.data} />,
