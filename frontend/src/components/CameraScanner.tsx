@@ -10,7 +10,7 @@ import './camera.css';
 
    Kamera tugmasi bosilishi bilan kamera ochiladi; ruxsat kerak bo'lsa — faqat telefonning o'z oynasi chiqadi
    (oldidan qo'shimcha ekran yo'q). Rad etilgan bo'lsa — shu panelning o'zida qayta so'rash.
-   Video har doim panelga mos keng to'rtburchak: birinchi kadr kelguncha ko'rsatilmaydi (kvadrat bo'lib "sakramaydi").
+   Video har doim panelga mos keng to'rtburchak: o'lchami tinchiguncha ko'rsatilmaydi (kvadrat bo'lib "sakramaydi").
    Fokus: uzluksiz avtofokus; ekranga bosilsa — shu nuqtaga; telefon qo'llasa boshlang'ich zoom —
    kodni yaqin olib kelish shart emas (ko'p telefon 10 sm dan yaqinda fokus qilolmaydi).
    ═══════════════════════════════════════════════════════════ */
@@ -24,6 +24,9 @@ const ROI: Roi = { x: 0.05, y: 0.1, w: 0.9, h: 0.8 };
 // (tovar kamera oldida ushlab turilsa — ikki marta qo'shilmaydi; ikkinchi dona — qayta ko'rsatiladi)
 const GONE_MS = 800;
 const START_ZOOM = 1.5;
+const SETTLE_STEP_MS = 70;     // video o'lchami tinchiganini tekshirish oralig'i
+const SETTLE_MAX_MS = 1500;
+const sleep = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
 const TICK_MS = 45;            // o'qishlar orasidagi dam — telefon qizib, ekran qotmasin
 
 function errorText(e: unknown): string {
@@ -126,20 +129,60 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
     const video = videoRef.current!;
     setError(null); setReady(false); setZoom(null); setTorch(null);
 
-    (async () => {
-      const reader = loadReader();                       // kamera bilan parallel yuklanadi
-      reader.catch(() => {});                            // xato pastda, kutilgan joyda ko'rsatiladi
-      stream = await openCamera();
-      if (stopped) { releaseCamera(stream); return; }
-      setBlocked(null);
-      video.srcObject = stream;
-      await video.play().catch((e) => { if ((e as Error).name !== 'AbortError') throw e; });
-      // O'lchami ma'lum birinchi kadr — shundan keyingina ko'rsatiladi
-      while (!stopped && !(video.videoWidth && video.readyState >= 2)) await new Promise((r) => setTimeout(r, 30));
-      if (stopped) return;
+    // iOS WebKit: yangi oqimning o'lchami/yo'nalishi birinchi lahzalarda o'zgaradi, video esa eski o'lchamda
+    // chizilib qoladi (panelni to'ldirmaydi). Shuning uchun: o'lcham tinchiguncha ko'rsatilmaydi, keyin o'zgarsa — qayta ulanadi.
+    let first = '';                // shu ulanishdagi birinchi o'lcham
+    let shown = '';                // ekranda ko'rsatilgan o'lcham ('' — hali ko'rsatilmagan)
+    let box = '';                  // panel o'lchami
+    let fixing = false;
+    let boxTimer = 0;
+    const view = video.parentElement!;
+    const dims = () => (video.videoWidth ? `${video.videoWidth}x${video.videoHeight}` : '');
+    const boxSize = () => `${view.clientWidth}x${view.clientHeight}`;
 
-      const track = stream.getVideoTracks()[0];
-      trackRef.current = track;
+    /** O'lcham ketma-ket 3 tekshiruvda bir xil bo'lguncha (ko'pi bilan 1,5 s) */
+    const settle = async () => {
+      const end = performance.now() + SETTLE_MAX_MS;
+      let prev = dims();
+      for (let same = 0; !stopped && same < 3 && performance.now() < end;) {
+        await sleep(SETTLE_STEP_MS);
+        const d = dims();
+        same = d && d === prev ? same + 1 : 0;
+        prev = d;
+      }
+    };
+    /** Oqimni video'ga ulash; kutish paytida o'lcham o'zgargan bo'lsa — qaytadan (toza chizilishi uchun) */
+    const attach = async () => {
+      for (let i = 0; i < 3 && !stopped; i++) {
+        first = '';
+        video.srcObject = null;
+        video.srcObject = stream;
+        await video.play().catch((e) => { if ((e as Error).name !== 'AbortError') throw e; });
+        while (!stopped && !(video.videoWidth && video.readyState >= 2)) await sleep(30);
+        first ||= dims();
+        await settle();
+        if (dims() === first) return;
+      }
+    };
+    const refit = async () => {
+      if (stopped || fixing || !shown) return;
+      fixing = true;
+      try { await attach(); } catch { /* keyingi o'zgarishda yana uriniladi */ }
+      finally { fixing = false; shown = dims() || shown; box = boxSize(); }
+    };
+    const onVideoResize = () => {
+      first ||= dims();
+      if (shown && dims() && dims() !== shown) void refit();
+    };
+    video.addEventListener('resize', onVideoResize);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      clearTimeout(boxTimer);
+      boxTimer = window.setTimeout(() => { if (shown && boxSize() !== box) void refit(); }, 100);
+    });
+    ro?.observe(view);
+
+    /** Uzluksiz fokus + boshlang'ich zoom. false — telefon hali hech qanday imkoniyat bildirmadi */
+    const tune = async (track: MediaStreamTrack): Promise<boolean> => {
       const caps = track.getCapabilities?.() as Caps | undefined;
       const adv: Adv = {};
       if (caps?.focusMode?.includes('continuous')) adv.focusMode = 'continuous';
@@ -150,7 +193,25 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
       }
       if (caps?.torch) setTorch(false);
       if (Object.keys(adv).length) await track.applyConstraints({ advanced: [adv] }).catch(() => {});
+      return !!(adv.zoom || caps?.torch);
+    };
+
+    (async () => {
+      const reader = loadReader();                       // kamera bilan parallel yuklanadi
+      reader.catch(() => {});                            // xato pastda, kutilgan joyda ko'rsatiladi
+      stream = await openCamera();
+      if (stopped) { releaseCamera(stream); return; }
+      setBlocked(null);
+      const track = stream.getVideoTracks()[0];
+      trackRef.current = track;
+      // Zoom/fokus kadr o'lchamini o'zgartirishi mumkin — shuning uchun video'ga ulashdan OLDIN.
+      // Ba'zi Android'larda imkoniyatlar faqat oqim boshlangach ma'lum bo'ladi — unda ulangandan keyin yana bir marta.
+      const tuned = await tune(track);
       if (stopped) return;
+      await attach();
+      if (!stopped && !tuned && await tune(track)) await settle();
+      if (stopped) return;
+      shown = dims(); box = boxSize();
       setReady(true);
 
       const read = await reader.catch(() => { throw Object.assign(new Error('lib'), { name: 'ScanLibError' }); });
@@ -183,7 +244,9 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
 
     return () => {
       stopped = true;
-      clearTimeout(timer);
+      clearTimeout(timer); clearTimeout(boxTimer);
+      video.removeEventListener('resize', onVideoResize);
+      ro?.disconnect();
       video.srcObject = null;
       releaseCamera(stream);
       trackRef.current = null;
@@ -241,9 +304,7 @@ export function CameraScanner({ open, onClose, onScan, inline }: Props) {
         )}
         {!blocked && !error && (
           // key — har o'qishda ramka bir marta yashil/qizil yonib o'chadi (CSS animatsiya)
-          <div className={`cam__frame${last ? (last.ok ? ' is-ok' : ' is-bad') : ''}`} key={last?.key ?? 0} aria-hidden="true">
-            {ready && <span className="cam__laser" />}
-          </div>
+          <div className={`cam__frame${last ? (last.ok ? ' is-ok' : ' is-bad') : ''}`} key={last?.key ?? 0} aria-hidden="true" />
         )}
         {error && <p className="cam__error" role="alert"><i className="fa-solid fa-video-slash" aria-hidden="true" />{error}</p>}
         {!blocked && !ready && !error && <p className="cam__wait"><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> Kamera…</p>}

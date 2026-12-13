@@ -11,7 +11,7 @@
  *   ✅ Oflayn sotuvlar client_uid bilan — ikki marta yozilmaydi
  */
 
-const VER      = '8.18.1';
+const VER      = '8.18.2';
 const C_STATIC = `nova-static-${VER}`;
 const C_PAGES  = `nova-pages-${VER}`;
 // API keshi versiyasiz: ilova yangilanganda internetsiz ma'lumotlar (mijozlar, smena, hisobot) o'chmaydi.

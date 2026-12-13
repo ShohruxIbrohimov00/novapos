@@ -16,7 +16,7 @@
   .cam { top: 6px; bottom: auto; left: 0; right: 0; margin: 0 auto; width: min(420px, 52%); height: min(150px, 40%); border-radius: 12px; }
 }
 .cam__view { position: relative; width: 100%; height: 100%; overflow: hidden; touch-action: manipulation; }
-/* Panel o'lchami videoga bog'liq emas: video panelni to'ldiradi, ortiqchasi kesiladi. Birinchi kadrgacha ko'rinmaydi. */
+/* Panel o'lchami videoga bog'liq emas: video panelni to'ldiradi, ortiqchasi kesiladi. O'lchami tinchiguncha ko'rinmaydi. */
 .cam__video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; pointer-events: none; opacity: 0; }
 .cam__video.is-ready { opacity: 1; transition: opacity .15s; }
 
@@ -30,10 +30,6 @@
 .cam__frame.is-bad { animation: cam-bad .6s ease-out; }
 @keyframes cam-ok { 0%, 40% { border-color: #22c55e; border-width: 3px; } }
 @keyframes cam-bad { 0%, 40% { border-color: #ef4444; border-width: 3px; } }
-.cam__laser {
-  position: absolute; left: 4%; right: 4%; top: 50%; height: 2px; margin-top: -1px;
-  background: rgba(239, 68, 68, .9); box-shadow: 0 0 6px #ef4444;
-}
 
 .cam__tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 8px; z-index: 5; }
 .cam__btn {
