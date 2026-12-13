@@ -158,11 +158,14 @@ def prepare(dst, local, common):
 
 
 def load(src):
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).resolve().parent.parent / ".env")     # aks holda DATABASE_URL topilmay, eski SQLite faylga yozilardi
     from app import models
     from app.catalog import is_global_barcode
     from app.database import SessionLocal
     data = json.load(open(src, encoding="utf-8"))
     db = SessionLocal()
+    print(f"baza: {db.get_bind().dialect.name}")
     try:
         have = {i.barcode: i for i in db.query(models.CatalogProduct).all()}
         added = updated = 0
