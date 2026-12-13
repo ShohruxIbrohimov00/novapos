@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { getToken } from './lib/auth';
 import { setAuthToken } from './lib/db';
+import { startUpdateCheck } from './lib/appUpdate';
 import { startI18n } from './lib/i18n';
 import { startInstallCapture } from './lib/install';
 import './styles/tokens.css';
@@ -26,6 +27,9 @@ createRoot(document.getElementById('root')!).render(
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
 }
+
+// Yangi versiya bormi — ilova ochilishi bilan (PIN oynasida) tekshiriladi
+startUpdateCheck();
 
 // SW fonda sinxronlashi uchun token IDB'da ham bo'lsin (kirish/do'kon almashganda yangilanadi)
 setAuthToken(getToken());

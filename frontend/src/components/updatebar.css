@@ -1,0 +1,14 @@
+.update-bar {
+  flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: var(--s3);
+  padding: 6px var(--s3); background: var(--primary); color: #fff; font-size: var(--fs-xs); font-weight: 800;
+}
+.update-bar button {
+  border: 1px solid rgba(255,255,255,.7); background: transparent; color: #fff; font: inherit;
+  padding: 4px 12px; border-radius: var(--r-sm); cursor: pointer; min-height: 32px;
+}
+.update-bar button:hover { background: rgba(255,255,255,.15); }
+.update-bar button:disabled { opacity: .8; }
+/* PIN oynasi va kirish sahifasi: alohida karta, katta tugma */
+.update-bar--card { width: 100%; max-width: 360px; box-sizing: border-box; margin: 0 auto var(--s4); padding: 10px 10px 10px 16px; font-size: var(--fs-md); text-align: left; border-radius: 14px; justify-content: space-between; flex: none; }
+.update-bar--card button { min-height: 44px; padding: 0 18px; border-radius: 10px; font-size: 15px; }
+@media (orientation: landscape) and (max-height: 560px) { .lock .update-bar--card { order: -1; } }

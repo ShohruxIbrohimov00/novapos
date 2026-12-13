@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useAppUpdate } from '@/lib/appUpdate';
+import { UpdateBar } from '@/components/UpdateBar';
 import { Link, useLocation } from 'react-router-dom';
 import { getUser } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
@@ -43,7 +43,6 @@ function useOnline() {
  * Kompyuter (1440+): keng yon menyu — do'kon nomi, foydalanuvchi, tema, chiqish.
  */
 export function AppShell({ children }: { children: ReactNode }) {
-  const update = useAppUpdate();
   const user = getUser();
   const loc = useLocation();
   const path = '/app' + (loc.pathname === '/' ? '' : loc.pathname);
@@ -103,12 +102,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className="shell__main">
         {!online && <div className="offline-bar" role="status"><i className="fa-solid fa-wifi" aria-hidden="true" /> Internet yo'q — ma'lumotlar keshdan</div>}
-        {update.ready && (
-          <div className="update-bar" role="status">
-            <span><i className="fa-solid fa-circle-arrow-up" aria-hidden="true" /> Yangi versiya tayyor</span>
-            <button type="button" onClick={update.apply}>Yangilash</button>
-          </div>
-        )}
+        <UpdateBar />
         {/* Sahifadagi xato faqat sahifani almashtiradi — menyu ishlab turadi */}
         <ErrorBoundary resetKey={path}>{children}</ErrorBoundary>
       </div>

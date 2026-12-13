@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { api, ApiError } from '@/lib/api';
 import { hasKeyboard } from '@/lib/device';
 import { forgetPin, markUnlocked, rememberPin } from '@/lib/appLock';
+import { UpdateBar } from '@/components/UpdateBar';
 import { PinPad } from '@/components/PinPad';
 import { passwordProblem, pinProblem } from '@/lib/passwordRules';
 import { isStandalone, listDevices, removeDevice, saveDevice, type DeviceCred } from '@/lib/trustedDevice';
@@ -105,6 +106,7 @@ export function AuthPage() {
 
         <main className="ap-body">
           <div className={`ap-panel${register ? ' ap-panel--reg' : ''}`}>
+            <UpdateBar card />
             {register ? <RegisterForm t={t} lang={lang} /> : <LoginForm t={t} lang={lang} />}
           </div>
         </main>

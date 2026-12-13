@@ -6,6 +6,7 @@ import { logout } from '@/lib/session';
 import { checkLocal, forgetPin, knownPinLength, markUnlocked, MAX_OFFLINE_FAILS, needsUnlock, offlineFails, rememberPin } from '@/lib/appLock';
 import { deviceFor, isStandalone, saveDevice } from '@/lib/trustedDevice';
 import { PinPad, type PinKey } from './PinPad';
+import { UpdateBar } from './UpdateBar';
 import '@/pages/auth/auth.css';
 import './applock.css';
 
@@ -116,6 +117,7 @@ function LockScreen({ onOpen }: { onOpen: () => void }) {
   return (
     <div className="lock" role="dialog" aria-modal="true" aria-label="Ilova qulflangan">
       <div className="lock__who">
+        <UpdateBar card />
         <img className="lock__logo" src="/static/img/icon-192.png?v=2" alt="" width="44" height="44" />
         <span className="lock__ava" aria-hidden="true">{name.trim().charAt(0).toUpperCase() || '?'}</span>
         <b className="lock__name">{name}</b>

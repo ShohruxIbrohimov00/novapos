@@ -9,6 +9,7 @@ export const RU_MONTHS: Record<string, string> = {
 
 export const RU: Record<string, string> = {
   // ─── Qulf (PIN), kamera ruxsati, qurilmani sozlash ───
+  "Yangilanmoqda…": "Обновляется…", "Yangilanmadi. Internetni tekshiring.": "Не обновилось. Проверьте интернет.",
   "Ilova qulflangan": "Приложение заблокировано", "Davom etish uchun PIN kodni kiriting": "Введите PIN-код, чтобы продолжить",
   "Boshqa foydalanuvchi": "Другой пользователь", "Kirish": "Войти", "PIN raqamlari": "Цифры PIN-кода", "Oxirgi raqamni o'chirish": "Удалить последнюю цифру",
   "PIN kamida 4 ta raqam": "PIN — минимум 4 цифры", "PIN noto'g'ri": "Неверный PIN", "Juda ko'p xato. Internetga ulanib, qayta urining.": "Слишком много ошибок. Подключитесь к интернету и попробуйте снова.",
