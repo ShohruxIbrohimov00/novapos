@@ -8,6 +8,30 @@ export const RU_MONTHS: Record<string, string> = {
 };
 
 export const RU: Record<string, string> = {
+  // ─── Qulf (PIN), kamera ruxsati, qurilmani sozlash ───
+  "Ilova qulflangan": "Приложение заблокировано", "Davom etish uchun PIN kodni kiriting": "Введите PIN-код, чтобы продолжить",
+  "Boshqa foydalanuvchi": "Другой пользователь", "Kirish": "Войти", "PIN raqamlari": "Цифры PIN-кода", "Oxirgi raqamni o'chirish": "Удалить последнюю цифру",
+  "PIN kamida 4 ta raqam": "PIN — минимум 4 цифры", "PIN noto'g'ri": "Неверный PIN", "Juda ko'p xato. Internetga ulanib, qayta urining.": "Слишком много ошибок. Подключитесь к интернету и попробуйте снова.",
+  "{0} ta oflayn sotuv hali yuborilmagan. Avval PIN bilan kirib, internetga ulaning.": "Не отправлено офлайн-продаж: {0}. Сначала войдите по PIN и подключитесь к интернету.",
+  "Kassani qulflash": "Заблокировать кассу", "Qulflash": "Заблокировать",
+  "Keyingi safar PIN kod bilan ochiladi (internetsiz ham). Boshqa hisobga o'tish — qulf ekranida.": "В следующий раз откроется по PIN-коду (даже без интернета). Сменить аккаунт можно на экране блокировки.",
+  "Kameraga ruxsat bering": "Разрешите доступ к камере", "Kameraga ruxsat yo'q": "Нет доступа к камере", "Qayta so'rash": "Запросить снова",
+  "Tugmani bosing va telefon so'raganda \"Ruxsat berish\" ni tanlang.": "Нажмите кнопку и выберите «Разрешить», когда телефон спросит.",
+  "Baribir so'ramasa — qanday yoqiladi?": "Всё равно не спрашивает — как включить?",
+  "iPhone \"Sozlamalar\" (Settings) ilovasini oching": "Откройте «Настройки» iPhone", "Pastga tushib \"Safari\" ni bosing": "Прокрутите вниз и нажмите «Safari»",
+  "\"Kamera\" (Camera) → \"Ruxsat berish\" (Allow) ni tanlang": "«Камера» → выберите «Разрешить»", "NovaPOS ni to'liq yopib, qayta oching": "Полностью закройте NovaPOS и откройте снова",
+  "Telefon bosh ekranida NovaPOS belgisini bosib turing → \"Ilova haqida\" (App info)": "На главном экране удерживайте значок NovaPOS → «О приложении»",
+  "\"Ruxsatlar\" → \"Kamera\" → \"Ilovadan foydalanilganda ruxsat\" ni tanlang (\"Faqat shu safar\" EMAS)": "«Разрешения» → «Камера» → «Разрешить во время использования» (НЕ «Только в этот раз»)",
+  "Shu sahifada \"Ishlatilmasa, ruxsatlarni olib tashlash\" ni o'chiring": "Там же отключите «Удалять разрешения, если приложение не используется»",
+  "Bo'lmasa: Chrome → ⋮ → Sozlamalar → Sayt sozlamalari → Kamera → novapos.uz → Ruxsat berish": "Или: Chrome → ⋮ → Настройки → Настройки сайтов → Камера → novapos.uz → Разрешить",
+  "Manzil qatoridagi qulf belgisini bosing": "Нажмите на значок замка в адресной строке", "\"Kamera\" → \"Ruxsat berish\" ni tanlang va sahifani yangilang": "«Камера» → «Разрешить», затем обновите страницу",
+  "Qurilmani sozlash": "Настройка устройства", "Bir marta sozlang — keyin kassa to'xtovsiz ishlaydi.": "Настройте один раз — и касса будет работать без остановок.",
+  "Shtrix-kodni telefon kamerasi bilan o'qish uchun.": "Чтобы сканировать штрихкоды камерой телефона.", "Ruxsat berish": "Разрешить",
+  "Telefon so'raganda": "Когда телефон спросит, выберите", "\"Ilovadan foydalanilganda\"": "«Во время использования»", "ni tanlang — \"Faqat shu safar\" emas.": "— не «Только в этот раз».",
+  "Internetsiz ishlash": "Работа без интернета", "Tekshirilmoqda…": "Проверяется…", "Tovarlar va internetsiz sotuvlar telefonda xavfsiz saqlanadi.": "Товары и офлайн-продажи надёжно хранятся в телефоне.",
+  "Telefon xotirasi to'lsa, keshlangan ma'lumot o'chishi mumkin. Telefonda joy bo'shating.": "Если память заполнится, сохранённые данные могут удалиться. Освободите место.",
+  "Tayyor — kassaga o'tish": "Готово — перейти к кассе",
+  "Nomini tekshiring, keyin narx va sonini kiriting.": "Проверьте название, затем укажите цену и количество.", "Fayl {0} MB dan kichik bo'lsin": "Файл должен быть меньше {0} МБ",
   // ─── Menyu, umumiy ───
   "Kassa": "Касса", "Tarix": "История", "Ombor": "Склад", "Mijozlar": "Клиенты", "Hisobot": "Отчёты", "Sozlamalar": "Настройки",
   "Sotuv tarixi": "История продаж", "Asosiy menyu": "Главное меню", "Tizimdan chiqish": "Выйти из системы", "Chiqish": "Выйти",

@@ -1,13 +1,14 @@
 """
 NovaPOS — AI Scan Router (ai_scan.py)
 =======================================
-POST /api/ai/scan          — rasm → Gemini → mahsulotlar ro'yxati
+POST /api/ai/scan          — rasm → AI (Groq yoki Gemini) → mahsulotlar ro'yxati
 POST /api/ai/scan-excel    — .xlsx → mahsulotlar ro'yxati
 POST /api/ai/confirm       — tasdiqlangan mahsulotlarni bazaga qo'shish
 GET  /api/ai/scan/history  — scan tarixi
 """
 
 import os
+import re
 import base64
 import json
 import logging
@@ -35,19 +36,17 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["AI Scan"])
 
 # ─── Config ───────────────────────────────────────────────────
+# GROQ_API_KEY bo'lsa — Groq, aks holda GEMINI_API_KEY bo'lsa — Gemini.
+GROQ_URL     = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_MODEL   = os.getenv("GROQ_VISION_MODEL", "").strip() or "qwen/qwen3.8-27b"   # rasm o'qiy oladigan model bo'lishi shart
+GROQ_MAX_B64 = 4 * 1024 * 1024        # Groq base64 rasm chegarasi
 GEMINI_MODEL = "gemini-2.5-flash"
 
-def _get_gemini_url() -> str:
-    key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not key:
-        raise HTTPException(
-            status_code=503,
-            detail="GEMINI_API_KEY sozlanmagan. .env faylga GEMINI_API_KEY=AIza... qo'shing."
-        )
-    return (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{GEMINI_MODEL}:generateContent?key={key}"
-    )
+
+def _key(name: str) -> str:
+    return os.getenv(name, "").strip()
+
+
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
 ALLOWED_MIME    = {"image/jpeg", "image/png", "image/webp"}
@@ -55,7 +54,7 @@ ALLOWED_MIME    = {"image/jpeg", "image/png", "image/webp"}
 def _build_prompt(categories: list[str]) -> str:
     """
     Kategoriyalar ro'yxati bilan dinamik prompt yaratadi.
-    Gemini mavjud kategoriyalardan birini tanlaydi yoki yangi taklif qiladi.
+    AI mavjud kategoriyalardan birini tanlaydi yoki yangi taklif qiladi.
     """
     cats_str = ", ".join(f'"{c}"' for c in categories) if categories else '"Boshqa"'
 
@@ -139,126 +138,142 @@ class AIScanResponse(BaseModel):
 
 
 # ═══════════════════════════════════════════════════════════════
-# GEMINI HELPER
+# AI CHAQIRUVI
 # ═══════════════════════════════════════════════════════════════
+# Do'kon egasiga texnik tafsilot (kalit, model nomi) ko'rsatilmaydi — u faqat server logida.
 
-async def _call_gemini(image_b64: str, mime_type: str, categories: list = None) -> List[dict]:
-    gemini_url = _get_gemini_url()
-    prompt     = _build_prompt(categories or [])
-
-    payload = {
-        "contents": [{
-            "parts": [
-                {"text": prompt},
-                {"inline_data": {"mime_type": mime_type, "data": image_b64}},
-            ]
-        }],
-        "generationConfig": {
-            "temperature":    0.1,
-            "maxOutputTokens": 8192,
-        },
-    }
-
-    logger.info(f"[Gemini] So'rov yuborilmoqda... model={GEMINI_MODEL}, mime={mime_type}, b64_len={len(image_b64)}")
-
+async def _post_ai(name: str, url: str, payload: dict, headers: Optional[dict] = None) -> dict:
     try:
-        async with httpx.AsyncClient(timeout=90.0) as client:  # 60→90s: katta rasm uchun
-            resp = await client.post(gemini_url, json=payload)
+        async with httpx.AsyncClient(timeout=90.0) as client:
+            resp = await client.post(url, json=payload, headers=headers)
     except httpx.TimeoutException:
-        logger.error("[Gemini] Timeout")
-        raise HTTPException(504, "Gemini API vaqt limitini oshdi. Qayta urinib ko'ring.")
-    except httpx.ConnectError as e:
-        logger.error(f"[Gemini] Ulanish xatosi: {e}")
-        raise HTTPException(502, "Gemini API ga ulanib bo'lmadi. Internet aloqasini tekshiring.")
-
-    logger.info(f"[Gemini] Javob: status={resp.status_code}")
-
-    if resp.status_code == 404:
-        logger.error(f"[Gemini] 404 — Model topilmadi: {GEMINI_MODEL}")
-        raise HTTPException(502, f"Gemini model '{GEMINI_MODEL}' topilmadi.")
-
-    if resp.status_code == 400:
-        try:
-            msg = resp.json().get("error", {}).get("message", resp.text[:200])
-        except Exception:
-            msg = resp.text[:200]
-        logger.error(f"[Gemini] 400: {msg}")
-        raise HTTPException(400, f"Gemini so'rov xatosi: {msg}")
-
-    if resp.status_code == 403:
-        logger.error("[Gemini] 403 — API kalit xato")
-        raise HTTPException(503, "Gemini API kalit noto'g'ri yoki ruxsat yo'q. GEMINI_API_KEY ni tekshiring.")
+        logger.error(f"[{name}] Timeout")
+        raise HTTPException(504, "AI javob bermadi. Qayta urinib ko'ring.")
+    except httpx.HTTPError as e:
+        logger.error(f"[{name}] Ulanish xatosi: {type(e).__name__}")
+        raise HTTPException(502, "AI xizmatiga ulanib bo'lmadi. Birozdan keyin qayta urinib ko'ring.")
 
     if resp.status_code == 429:
-        retry_after = resp.headers.get("Retry-After", "60")
-        logger.error(f"[Gemini] 429 — Rate limit. Retry-After: {retry_after}s")
-        raise HTTPException(429, f"Gemini API limiti to'ldi. {retry_after} soniyadan keyin qayta urinib ko'ring.")
-
+        wait = resp.headers.get("Retry-After", "60").split(".")[0]
+        logger.error(f"[{name}] 429 — limit, Retry-After: {wait}")
+        raise HTTPException(429, f"AI hozir band. {wait} soniyadan keyin qayta urinib ko'ring.")
     if resp.status_code != 200:
-        logger.error(f"[Gemini] {resp.status_code}: {resp.text[:400]}")
-        raise HTTPException(502, f"Gemini API xatosi: {resp.status_code}")
-
+        logger.error(f"[{name}] {resp.status_code}: {resp.text[:400]}")
+        if resp.status_code in (401, 403, 404):
+            raise HTTPException(503, "AI xizmati sozlamasida xato. NovaPOS yordamiga yozing.")
+        if resp.status_code in (400, 413):
+            raise HTTPException(400, "AI bu rasmni o'qiy olmadi. Boshqa, aniqroq rasm bilan urinib ko'ring.")
+        raise HTTPException(502, "AI xizmatida vaqtinchalik xato. Qayta urinib ko'ring.")
     try:
-        data = resp.json()
-    except Exception:
-        logger.error(f"[Gemini] JSON parse xato, raw: {resp.text[:300]}")
-        raise HTTPException(502, "Gemini javobi JSON formatida emas")
+        return resp.json()
+    except ValueError:
+        logger.error(f"[{name}] JSON emas: {resp.text[:300]}")
+        raise HTTPException(502, "AI javobi tushunarsiz keldi. Qayta urinib ko'ring.")
 
-    candidates = data.get("candidates", [])
-    if not candidates:
-        feedback = data.get("promptFeedback", {})
-        block    = feedback.get("blockReason", "")
-        logger.error(f"[Gemini] candidates bo'sh. blockReason={block}, data={data}")
-        hint = " Sabab: " + block if block else " Rasm sifatini qayta urinib koring."
-        raise HTTPException(502, "Gemini rasm tahlil qilmadi." + hint)
 
-    # BUG FIX: finishReason tekshirish — MAX_TOKENS bo'lsa natija to'liq emas
-    finish_reason = candidates[0].get("finishReason", "")
-    if finish_reason == "MAX_TOKENS":
-        logger.warning("[Gemini] finishReason=MAX_TOKENS — javob kesilgan bo'lishi mumkin")
-        # davom etamiz, lekin log ga yozamiz
+async def _ask_groq(prompt: str, image_b64: str, mime_type: str) -> str:
+    if len(image_b64) > GROQ_MAX_B64:
+        raise HTTPException(400, "Rasm juda katta (3 MB dan kichik bo'lsin)")
+    data = await _post_ai("Groq", GROQ_URL, {
+        "model": GROQ_MODEL,
+        "temperature": 0.1,
+        "max_completion_tokens": 6000,
+        "reasoning_effort": "none",           # jadvalni ko'chirish uchun "o'ylash" shart emas — tezroq va limit tejaladi
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{image_b64}"}},
+        ]}],
+    }, {"Authorization": f"Bearer {_key('GROQ_API_KEY')}"})
+    choice = (data.get("choices") or [{}])[0]
+    if choice.get("finish_reason") == "length":
+        logger.warning("[Groq] javob uzunlik chegarasida kesildi")
+    return (choice.get("message") or {}).get("content") or ""
 
+
+async def _ask_gemini(prompt: str, image_b64: str, mime_type: str) -> str:
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+    data = await _post_ai("Gemini", url, {
+        "contents": [{"parts": [{"text": prompt}, {"inline_data": {"mime_type": mime_type, "data": image_b64}}]}],
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 8192},
+    }, {"x-goog-api-key": _key("GEMINI_API_KEY")})
+    cands = data.get("candidates") or []
+    if not cands:
+        logger.error(f"[Gemini] candidates bo'sh: {data.get('promptFeedback')}")
+        raise HTTPException(502, "AI rasmni tahlil qilmadi. Aniqroq rasm bilan urinib ko'ring.")
+    if cands[0].get("finishReason") == "MAX_TOKENS":
+        logger.warning("[Gemini] javob uzunlik chegarasida kesildi")
+    return "".join(p.get("text", "") for p in (cands[0].get("content") or {}).get("parts", []))
+
+
+def _parse_items(text: str) -> List[dict]:
+    """AI matnidan tovarlar. Atrofidagi izoh/``` e'tiborsiz; javob o'rtada kesilgan bo'lsa — to'liq yozilgan
+    qatorlar baribir olinadi."""
+    start = text.find("[")
+    if start < 0:
+        start = text.find("{")
+    if start < 0:
+        return []
+    dec, items, i = json.JSONDecoder(), [], start
+    while (i := text.find("{", i)) >= 0:
+        try:
+            obj, i = dec.raw_decode(text, i)
+        except json.JSONDecodeError:
+            i += 1
+            continue
+        if isinstance(obj, dict):
+            inner = next((v for v in obj.values() if isinstance(v, list) and v and isinstance(v[0], dict)), None)
+            items.extend(inner if inner and "name" not in obj else [obj])
+    return [x for x in items if isinstance(x, dict) and x.get("name")]
+
+
+async def _call_ai(image_b64: str, mime_type: str, categories: list = None) -> List[dict]:
+    prompt = _build_prompt(categories or [])
+    if _key("GROQ_API_KEY"):
+        text = await _ask_groq(prompt, image_b64, mime_type)
+    elif _key("GEMINI_API_KEY"):
+        text = await _ask_gemini(prompt, image_b64, mime_type)
+    else:
+        raise HTTPException(503, "Rasmdan o'qish hali yoqilmagan. Excel orqali qo'shishingiz mumkin.")
+    items = _parse_items(text)
+    logger.info(f"[AI] {len(items)} mahsulot topildi")
+    if not items and text.strip() not in ("", "[]"):
+        logger.warning(f"[AI] ro'yxat topilmadi: {text[:200]}")
+    return items
+
+
+def _safe_barcode(v) -> tuple[Optional[str], bool]:
+    """(kod, shubhali). AI raqamni tashlab ketishi yoki adashtirishi mumkin: uzun kodning nazorat raqami
+    to'g'ri kelmasa — kod olinmaydi (xato kod omborga tushsa, kassada tovar topilmaydi)."""
+    code = re.sub(r"\s", "", str(v or ""))
+    if not code or code.lower() in ("null", "none", "-", "—"):
+        return None, False
+    if code.isdigit() and len(code) >= 8:
+        store_code = len(code) == 13 and code[0] == "2" and catalog._check_digit_ok(code)   # do'kon ichki / tarozi kodi
+        if not (catalog.is_global_barcode(code) or store_code):
+            return None, True
+    return code[:50], False
+
+
+def _num(v) -> float:
+    """"12 000", "12,000", "1 234,50", 12000 → son; o'qilmasa 0"""
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = "".join(c for c in str(v or "") if c.isdigit() or c in ".,")
+    if not s:
+        return 0.0
+    sep = max(s.rfind("."), s.rfind(","))
+    if sep >= 0 and (len(s) - sep - 1 in (1, 2) or s[:sep] == "0"):      # 12,5 · 1234.50 · 0.125 kg; qolgani — minglik ajratgich
+        s = s[:sep].replace(".", "").replace(",", "") + "." + s[sep + 1:]
+    else:
+        s = s.replace(".", "").replace(",", "")
     try:
-        text = candidates[0]["content"]["parts"][0]["text"].strip()
-    except (KeyError, IndexError) as e:
-        logger.error(f"[Gemini] Javob strukturasi noto'g'ri: {e}\n{data}")
-        raise HTTPException(502, "Gemini javobi kutilmagan formatda")
-
-    logger.info(f"[Gemini] Raw text (200 chars): {text[:200]}")
-
-    # JSON tozalash — ``` wrapping olib tashlash
-    if "```" in text:
-        for part in text.split("```"):
-            part = part.strip()
-            if part.startswith("json"):
-                part = part[4:].strip()
-            if part.startswith("[") or part.startswith("{"):
-                text = part
-                break
-
-    text = text.strip()
-
-    # Array emas bo'lsa
-    if not text.startswith("["):
-        if text.startswith("{"):
-            text = f"[{text}]"
-        else:
-            logger.warning(f"[Gemini] JSON array topilmadi: {text[:100]}")
-            return []
-
-    try:
-        result = json.loads(text)
-        if not isinstance(result, list):
-            result = [result]
-        logger.info(f"[Gemini] ✅ {len(result)} mahsulot topildi")
-        return result
-    except json.JSONDecodeError as e:
-        logger.error(f"[Gemini] JSON parse xato: {e}\nText: {text[:500]}")
-        raise HTTPException(502, "AI javobi to'g'ri formatda emas. Qayta urinib ko'ring.")
+        return float(s)
+    except ValueError:
+        return 0.0
 
 
 # ═══════════════════════════════════════════════════════════════
-# OYLIK LIMIT — rasmdan AI orqali kiritish (Gemini pullik). Excel — cheksiz.
+# OYLIK LIMIT — rasmdan AI orqali kiritish. Excel — cheksiz.
 # ═══════════════════════════════════════════════════════════════
 
 AI_PHOTO_MONTHLY_LIMIT = int(os.getenv("AI_PHOTO_MONTHLY_LIMIT", "10"))
@@ -290,7 +305,7 @@ def photo_quota(db: Session = Depends(get_db), employee: models.Employee = Depen
 
 
 # ═══════════════════════════════════════════════════════════════
-# RASM YUKLASH → GEMINI
+# RASM YUKLASH → AI
 # ═══════════════════════════════════════════════════════════════
 
 @router.post("/scan", response_model=AIScanResponse)
@@ -299,7 +314,7 @@ async def scan_image(
     db:       Session         = Depends(get_db),
     employee: models.Employee = Depends(get_current_employee),
 ):
-    """Rasm yuklash → Gemini Vision tahlili → mahsulotlar ro'yxati"""
+    """Rasm yuklash → AI tahlili → mahsulotlar ro'yxati"""
     if file.content_type not in ALLOWED_MIME:
         raise HTTPException(400, "Faqat JPG, PNG, WebP rasmlari qabul qilinadi")
 
@@ -312,7 +327,7 @@ async def scan_image(
     if len(content) > MAX_IMAGE_BYTES:
         raise HTTPException(400, "Fayl hajmi 10 MB dan oshmasin")
 
-    # Mavjud kategoriyalarni DB dan olib Gemini ga beramiz
+    # Mavjud kategoriyalarni DB dan olib AI'ga beramiz
     try:
         cats = crud.get_store_categories(db, employee.store_id)
         cat_names = [c.name for c in cats]
@@ -320,7 +335,7 @@ async def scan_image(
         cat_names = []
 
     image_b64    = base64.b64encode(content).decode()
-    raw_products = await _call_gemini(image_b64, file.content_type, cat_names)
+    raw_products = await _call_ai(image_b64, file.content_type, cat_names)
 
     # AIProductScan log
     scan_record = None
@@ -343,18 +358,19 @@ async def scan_image(
         if not p.get("name"):
             continue
         try:
+            code, doubtful = _safe_barcode(p.get("barcode"))
             unit = (p.get("unit_type") or "dona").lower().strip()
             if unit not in {"dona","kg","litr","metr","blok"}:
                 unit = "dona"
             products.append(AIScannedProduct(
                 name          = str(p.get("name", "")).strip(),
-                barcode       = p.get("barcode")       or None,
-                quantity      = float(p.get("quantity") or 0),
+                barcode       = code,
+                quantity      = _num(p.get("quantity")),
                 unit_type     = unit,
-                price_in      = float(p["price_in"])   if p.get("price_in")   not in (None, "", 0) else None,
-                price_out     = float(p["price_out"])  if p.get("price_out")  not in (None, "", 0) else None,
+                price_in      = _num(p.get("price_in")) or None,
+                price_out     = _num(p.get("price_out")) or None,
                 category_name = str(p["category_name"]).strip() if p.get("category_name") else None,
-                confidence    = float(p.get("confidence") or 1.0),
+                confidence    = min(float(p.get("confidence") or 1.0), 0.7 if doubtful else 1.0),
             ))
         except (ValueError, TypeError) as e:
             logger.warning(f"Mahsulot parse xato ({p.get('name')}): {e} — o'tkazildi")

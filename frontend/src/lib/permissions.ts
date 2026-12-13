@@ -42,12 +42,11 @@ export function onCameraChange(cb: (s: CamState) => void): () => void {
   return () => { off = true; st?.removeEventListener('change', fire); };
 }
 
-/** Kameraga ruxsat so'raydi (tugma bosilganda chaqiriladi). Kamera darhol o'chiriladi. */
+/** Kameraga ruxsat so'raydi (tugma bosilganda chaqiriladi). Oqim qisqa vaqt tayyor turadi — kassa ochsa, qayta so'ralmaydi. */
 export async function requestCamera(): Promise<CamState> {
   try {
-    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-    s.getTracks().forEach((t) => t.stop());
-    markCameraOk(true);
+    const { openCamera, releaseCamera } = await import('./camera');
+    releaseCamera(await openCamera());
     return 'granted';
   } catch (e) {
     const name = (e as { name?: string })?.name;

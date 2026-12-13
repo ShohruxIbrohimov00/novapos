@@ -151,14 +151,20 @@ def lookup(db: Session, barcode: str) -> Optional[dict]:
     code = (barcode or "").strip()
     if not is_global_barcode(code):
         return None
+    # UPC-A ikki xil yoziladi: 12 raqam yoki oldida 0 bilan 13 raqam — bu bitta kod
+    codes = [code]
+    if len(code) == 12:
+        codes.append("0" + code)
+    elif len(code) == 13 and code[0] == "0":
+        codes.append(code[1:])
     item = db.query(models.CatalogProduct).filter(
-        models.CatalogProduct.barcode == code,
+        models.CatalogProduct.barcode.in_(codes),
         models.CatalogProduct.status != "hidden",
-    ).first()
+    ).order_by(models.CatalogProduct.store_count.desc()).first()
     if not item:
         return None
     return {
-        "barcode": item.barcode,
+        "barcode": code,
         "name": item.name,
         "unit_type": item.unit_type,
         "category_name": item.category_name,

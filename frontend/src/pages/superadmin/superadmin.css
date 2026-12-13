@@ -12,6 +12,36 @@ a.sa-kpi:hover { border-color: var(--primary); }
 .sa-kpi b { font-size: var(--fs-2xl); font-weight: 900; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .sa-kpi--alert { background: var(--warning-s); border-color: var(--warning); }
 .sa-kpi--alert b, .sa-kpi--alert span { color: var(--warning); }
+.sa-kpi small { color: var(--text3); font-size: var(--fs-sm); }
+.sa-alert { display: flex; align-items: center; gap: var(--s3); max-width: 1200px; margin-bottom: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--r-lg); background: var(--warning-s); border: 1px solid var(--warning); color: var(--text); text-decoration: none; }
+.sa-alert > i:first-child { color: var(--warning); font-size: 20px; }
+.sa-alert span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sa-alert small { color: var(--text2); }
+
+/* Oylik tushum ustunlari */
+.sa-rev__now { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; }
+.sa-rev__now b { font-size: var(--fs-2xl); font-weight: 900; font-variant-numeric: tabular-nums; }
+.sa-rev__now span { color: var(--text2); font-size: var(--fs-sm); }
+.sa-rev { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: 150px; }
+.sa-rev__col { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.sa-rev__track { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--border); }
+.sa-rev__track i { width: min(60%, 24px); border-radius: 4px 4px 0 0; background: var(--primary); opacity: .45; }
+.sa-rev__col[aria-pressed='true'] i { opacity: 1; }
+.sa-rev__col small { color: var(--text3); font-size: var(--fs-sm); }
+.sa-rev__col[aria-pressed='true'] small { color: var(--text); font-weight: 700; }
+.sa-att { max-height: 300px; overflow-y: auto; }
+.sa-contact { display: inline-flex !important; flex: none !important; flex-direction: row !important; gap: var(--s1); margin-left: auto; }
+.sa-contact a { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--primary); }
+.sa-list li.is-edit { outline: 2px solid var(--primary); }
+.sa-filter { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; }
+.sa-filter > :first-child { flex: 1 1 200px; }
+.sa-use { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
+.sa-use div { display: flex; flex-direction: column; gap: 2px; padding: var(--s3); border-radius: var(--r-md); background: var(--surface2); }
+.sa-use b { font-weight: 900; overflow-wrap: anywhere; }
+.sa-use span { color: var(--text3); font-size: var(--fs-sm); }
+.sa-cat-code { display: flex; gap: var(--s2); align-items: flex-end; }
+.sa-cat-code > :first-child { flex: 1; min-width: 0; }
+.sa-cat-code .ui-btn { height: 48px; }
 .sa-grid { display: grid; gap: var(--s4); max-width: 1200px; align-items: start; }
 @media (min-width: 1024px) { .sa-grid { grid-template-columns: 1fr 1fr; } }
 
@@ -51,7 +81,8 @@ a.sa-kpi:hover { border-color: var(--primary); }
 .support-bar button { border: 1px solid rgba(255, 255, 255, .6); background: transparent; color: #fff; border-radius: 8px; padding: 2px 10px; font-weight: 800; }
 
 /* Umumiy mahsulot bazasi */
-.sa-cat-search { max-width: 520px; margin-bottom: var(--s3); }
+.sa-cat-search { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: flex-end; max-width: 1000px; margin-bottom: var(--s3); }
+.sa-cat-search > :first-child { flex: 1 1 260px; }
 .sa-cat { list-style: none; margin: 0 0 var(--s3); padding: 0; display: flex; flex-direction: column; gap: var(--s2); max-width: 1000px; }
 .sa-cat__row { width: 100%; display: flex; align-items: center; gap: var(--s3); padding: var(--s3); border-radius: var(--r-md); border: 1px solid var(--border);
   background: var(--surface); color: var(--text); text-align: left; cursor: pointer; font: inherit; }

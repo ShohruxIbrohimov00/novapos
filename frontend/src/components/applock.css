@@ -19,10 +19,6 @@
 .lock__err { margin: 0; min-height: 20px; color: var(--danger); font-weight: 700; font-size: 14px; visibility: hidden; }
 .lock__err.is-on { visibility: visible; }
 .lock__pad { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; max-width: 320px; }
-.lock .ap-pad { max-width: 300px; }
-.lock__ok { background: var(--primary); border-color: var(--primary); color: #fff; font-size: 20px; }
-.lock__ok:active { background: var(--primary-h); }
-.lock .ap-key:disabled { opacity: .6; }
 .lock__other { display: inline-flex; align-items: center; gap: 8px; padding: 10px 12px; color: var(--text2); }
 
 /* Yotqizilgan telefon / past ekran: ikki ustun */
@@ -34,7 +30,5 @@
   .lock__name { font-size: 19px; }
   .lock__hint { font-size: 14px; margin-top: 2px; }
   .lock__pad { flex: 0 1 300px; gap: 4px; }
-  .lock .ap-pad { gap: 6px; }
-  .lock .ap-key { height: min(52px, calc((var(--app-full) - 90px) / 4)); font-size: 20px; border-radius: 12px; }
   .lock__other { padding: 6px 10px; font-size: 13px; }
 }

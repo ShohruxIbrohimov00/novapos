@@ -136,15 +136,6 @@
 .ap-dots.is-shake { animation: ap-shake .4s; }
 .ap-dots.is-shake span { border-color: var(--danger); }
 @keyframes ap-shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
-.ap-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; max-width: 320px; }
-.ap-key {
-  height: 60px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface2);
-  font: 700 24px/1 inherit; color: var(--text); cursor: pointer; touch-action: manipulation;
-}
-.ap-key:hover { border-color: var(--border2); }
-.ap-key:active { transform: scale(.96); background: var(--primary-s); }
-.ap-key--fn { font-size: 17px; color: var(--text3); background: transparent; }
-@media (min-width: 1024px) and (hover: hover) { .ap-key { height: 52px; font-size: 20px; } }
 
 .ap-note { margin: 0; color: var(--text3); font-size: 13px; text-align: center; }
 .ap-err {
@@ -192,20 +183,16 @@
 .ap-row { display: flex; gap: 10px; }
 .ap-grow { flex: 1; }
 
-@media (prefers-reduced-motion: reduce) { .ap-dots.is-shake { animation: none; } .ap-key:active { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ap-dots.is-shake { animation: none; } }
 .ap-err--pin { width: 100%; }
 
 /* Past (past balandlikdagi) telefon ekranlari: PIN paneli ixchamlashadi */
 @media (max-height: 760px) {
-  .ap-key { height: 52px; font-size: 22px; border-radius: 12px; }
-  .ap-pad { gap: 8px; max-width: 300px; }
   .ap-pin { gap: 8px; }
   .ap-pin .ap-note { display: none; }
   .ap-head p { font-size: 15px; }
 }
 @media (max-height: 640px) {
-  .ap-key { height: 46px; font-size: 20px; }
-  .ap-pad { gap: 6px; }
   .ap-form .ui-input { height: 48px; }
 }
 /* PIN yorlig'i ham markazda */
@@ -248,6 +235,4 @@
   .ap-panel:has(.ap-pin) .ap-head { text-align: left; }
   .ap-pin .ui-field__label, .ap-pin .ap-note { display: none; }
   .ap-dots { padding: 2px; }
-  .ap-pad { gap: 6px; }
-  .ap-key { height: min(48px, calc((var(--app-full) - 130px) / 4)); font-size: 20px; border-radius: 12px; }
 }

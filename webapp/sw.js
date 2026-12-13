@@ -11,7 +11,7 @@
  *   ✅ Oflayn sotuvlar client_uid bilan — ikki marta yozilmaydi
  */
 
-const VER      = '8.16.0';
+const VER      = '8.17.0';
 const C_STATIC = `nova-static-${VER}`;
 const C_PAGES  = `nova-pages-${VER}`;
 // API keshi versiyasiz: ilova yangilanganda internetsiz ma'lumotlar (mijozlar, smena, hisobot) o'chmaydi.
@@ -27,7 +27,6 @@ const STATIC_FILES = [
   '/static/img/icon-512.png',
   '/static/sounds/success.wav',
   '/static/sounds/error.wav',
-  '/static/vendor/html5-qrcode.min.js',
   '/static/vendor/fontawesome/css/all.min.css',
   '/static/vendor/fontawesome/webfonts/fa-solid-900.woff2',
   '/static/vendor/fontawesome/webfonts/fa-regular-400.woff2',

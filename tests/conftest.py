@@ -23,6 +23,7 @@ os.environ["SECRET_KEY"] = "test-secret-key-0123456789abcdef0123456789abcdef"
 os.environ["SUPERADMIN_USERNAME"] = "superadmin"
 os.environ["SUPERADMIN_PASSWORD"] = "Super12345"
 os.environ.pop("GEMINI_API_KEY", None)
+os.environ["GROQ_API_KEY"] = ""          # testlar haqiqiy AI'ga so'rov yubormasin
 
 from fastapi.testclient import TestClient  # noqa: E402
 

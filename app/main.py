@@ -204,8 +204,9 @@ async def limit_body_size(request: Request, call_next):
 
 
 # Ilova sahifalari uchun CSP: skript va uslublar faqat o'z serverimizdan (inline — mavzu/kirish tekshiruvi uchun),
+# wasm-unsafe-eval — iPhone'dagi shtrix-kod o'quvchi (WebAssembly; eval'ga ruxsat bermaydi),
 # ulanish — o'z serverimiz va QZ Tray (kompyuterdagi printer dasturi)
-_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; "
         "connect-src 'self' ws: wss: wss://localhost:8181 ws://localhost:8182; worker-src 'self'; "
         "frame-src 'self' about:; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'")

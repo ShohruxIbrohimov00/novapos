@@ -38,6 +38,27 @@ function findMatch(r: { name: string; barcode: string }, list: Product[]): Produ
   for (const p of list) { const s = sim(r.name, p.name); if (s > bs) { bs = s; best = p; } }
   return bs >= 0.72 ? best : null;
 }
+/** Telefon rasmi (5–12 MB) yuborishdan oldin kichraytiriladi: sekin internetda ham tez ketadi, matn o'qilishi saqlanadi */
+async function shrink(f: File): Promise<File> {
+  const url = URL.createObjectURL(f);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    for (const [side, q] of [[2200, 0.85], [1800, 0.75], [1400, 0.7]] as const) {
+      const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const b = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', q));
+      if (b && b.size < 2.8 * 1024 * 1024) return new File([b], 'rasm.jpg', { type: 'image/jpeg' });
+    }
+  } catch { /* brauzer ocholmadi — asli yuboriladi */ }
+  finally { URL.revokeObjectURL(url); }
+  return f;
+}
 const asUnit = (u: string): Unit => (UNITS.some((x) => x.value === u) ? (u as Unit) : 'dona');
 const str = (v: number | null | undefined) => (v ? String(v) : '');
 
@@ -88,10 +109,10 @@ export function AiScanPage() {
 
   const pick = (f: File | undefined) => {
     if (!f) return;
-    const img = /^image\/(jpeg|png|webp)$/.test(f.type), xls = /\.xlsx?$/i.test(f.name);
+    const img = /^image\//.test(f.type), xls = /\.xlsx?$/i.test(f.name);
     if (!img && !xls) { setErr('Faqat rasm (JPG, PNG, WEBP) yoki Excel (.xlsx)'); return; }
     if (img && noPhoto) { setErr(`Bu oy rasm orqali kiritish limiti tugadi (${quota!.limit} ta). Excel orqali cheksiz qo'shish mumkin.`); return; }
-    if (f.size > 10 * 1024 * 1024) { setErr("Fayl 10 MB dan kichik bo'lsin"); return; }
+    if (f.size > (img ? 30 : 10) * 1024 * 1024) { setErr(`Fayl ${img ? 30 : 10} MB dan kichik bo'lsin`); return; }
     if (preview) URL.revokeObjectURL(preview);
     setErr(null); setFile(f); setPreview(img ? URL.createObjectURL(f) : null);
   };
@@ -100,8 +121,9 @@ export function AiScanPage() {
     if (!file) return;
     setBusy(true); setErr(null); setHint(0);
     try {
-      const fd = new FormData(); fd.append('file', file);
-      const r = await api<ScanResp>(/\.xlsx?$/i.test(file.name) ? '/api/ai/scan-excel' : '/api/ai/scan', 'POST', fd);
+      const xls = /\.xlsx?$/i.test(file.name);
+      const fd = new FormData(); fd.append('file', xls ? file : await shrink(file));
+      const r = await api<ScanResp>(xls ? '/api/ai/scan-excel' : '/api/ai/scan', 'POST', fd);
       if (!r.products?.length) { setErr(r.error_message || "Hech qanday tovar topilmadi. Rasm aniqroq bo'lsin yoki namuna jadvaldan foydalaning."); return; }
       setScanId(r.scan_id ?? null);
       setRows(r.products.map((p) => {

@@ -1,30 +1,55 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from '@/lib/api';
-import { money } from '@/lib/format';
+import { dateTime, money } from '@/lib/format';
 import { useAsync } from '@/lib/useAsync';
-import { Button, Field, IconButton, Page, Skeleton, useConfirm, useToast } from '@/components/ui';
+import { Badge, Button, EmptyState, Field, IconButton, Page, Skeleton, useConfirm, useToast } from '@/components/ui';
 import { NumField } from '@/pages/products/fields';
+import { ContactLinks } from './ContactLinks';
 import './superadmin.css';
 
-interface Stats { total_stores: number; active_stores: number; pending_requests: number; total_revenue: number }
+interface Month { month: string; sum: number; count: number }
+interface Attention { id: number; name: string; phone: string | null; expires_at: string; days_left: number }
+interface Stats {
+  total_stores: number; active_stores: number; pending_requests: number; total_revenue: number;
+  new_stores_month: number; selling_stores: number; catalog_total: number; revenue_months: Month[]; attention: Attention[];
+}
 interface Tarif { id: number; name: string; months: number; price: number }
 interface PaySet { card_number: string; card_owner: string; support_phone: string }
+
+const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+const monthName = (m: string) => MONTHS[Number(m.slice(5, 7)) - 1] ?? m;
 
 export function SuperDashboard() {
   const stats = useAsync(() => api<Stats>('/api/superadmin/stats'));
   const s = stats.data;
+  if (!s && stats.error) return (
+    <Page title="Boshqaruv paneli">
+      <EmptyState icon="fa-triangle-exclamation" title="Yuklanmadi" text={stats.error.message} action={<Button icon="fa-rotate" onClick={stats.reload}>Qayta urinish</Button>} />
+    </Page>
+  );
+  const [prev, cur] = s ? s.revenue_months.slice(-2) : [];
   return (
-    <Page title="Boshqaruv paneli" sub="NovaPOS SuperAdmin">
+    <Page title="Boshqaruv paneli" sub="NovaPOS SuperAdmin"
+          actions={<IconButton icon="fa-rotate" label="Yangilash" onClick={stats.reload} disabled={stats.loading} />}>
+      {!!s?.pending_requests && (
+        <Link to="/superadmin/requests" className="sa-alert">
+          <i className="fa-solid fa-hourglass-half" aria-hidden="true" />
+          <span><b>{s.pending_requests} ta to'lov tasdiqlashni kutmoqda</b><small>Chekni ko'rib, obunani yoqing</small></span>
+          <i className="fa-solid fa-chevron-right" aria-hidden="true" />
+        </Link>
+      )}
       <div className="sa-kpis">
-        {!s ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} height={96} radius={18} />) : <>
-          <Link to="/superadmin/stores" className="sa-kpi"><span><i className="fa-solid fa-shop" aria-hidden="true" /> Do'konlar</span><b>{s.total_stores}</b></Link>
-          <Link to="/superadmin/stores" className="sa-kpi"><span><i className="fa-solid fa-circle-check" aria-hidden="true" /> Faol</span><b className="tone-success">{s.active_stores}</b></Link>
-          <Link to="/superadmin/requests" className={`sa-kpi${s.pending_requests ? ' sa-kpi--alert' : ''}`}><span><i className="fa-solid fa-hourglass-half" aria-hidden="true" /> Kutilayotgan to'lovlar</span><b>{s.pending_requests}</b></Link>
-          <div className="sa-kpi"><span><i className="fa-solid fa-sack-dollar" aria-hidden="true" /> Jami tushum</span><b>{money(s.total_revenue)}</b></div>
+        {!s ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} height={104} radius={18} />) : <>
+          <div className="sa-kpi"><span>Bu oy tushum</span><b>{money(cur?.sum ?? 0)}</b><small>O'tgan oy: {money(prev?.sum ?? 0)}</small></div>
+          <Link to="/superadmin/stores" className="sa-kpi"><span>Obunasi faol</span><b>{s.active_stores}</b><small>Jami {s.total_stores} ta do'kon</small></Link>
+          <Link to="/superadmin/stores" className="sa-kpi"><span>Hozir ishlatayotgan</span><b>{s.selling_stores}</b><small>Oxirgi 7 kunda sotuv qilgan</small></Link>
+          <Link to="/superadmin/stores" className="sa-kpi"><span>Yangi do'konlar</span><b>{s.new_stores_month}</b><small>Shu oyda qo'shilgan</small></Link>
         </>}
       </div>
       <div className="sa-grid">
+        {s ? <Revenue months={s.revenue_months} total={s.total_revenue} /> : <Skeleton height={260} radius={18} />}
+        {s ? <NeedsAttention list={s.attention} /> : <Skeleton height={260} radius={18} />}
         <Tarifs />
         <PaymentSettings />
       </div>
@@ -32,30 +57,77 @@ export function SuperDashboard() {
   );
 }
 
+/** Oylik tushum: bitta qator ustunlar. Ustunga tegilsa/bosilsa — tepada o'sha oyning aniq summasi */
+function Revenue({ months, total }: { months: Month[]; total: number }) {
+  const [sel, setSel] = useState(months.length - 1);
+  const max = Math.max(1, ...months.map((m) => m.sum));
+  const m = months[sel];
+  return (
+    <section className="st-card" aria-labelledby="sa-rev">
+      <h2 id="sa-rev" className="st-card__title"><i className="fa-solid fa-chart-column" aria-hidden="true" /> Obuna tushumi</h2>
+      <div className="sa-rev__now" aria-live="polite"><b>{money(m.sum)}</b><span>{monthName(m.month)} · {m.count} ta to'lov</span></div>
+      <div className="sa-rev" role="group" aria-label="Oylar bo'yicha tushum">
+        {months.map((x, i) => (
+          <button key={x.month} type="button" className="sa-rev__col" aria-pressed={i === sel} aria-label={`${monthName(x.month)}: ${money(x.sum)}`}
+                  onClick={() => setSel(i)} onPointerEnter={(e) => { if (e.pointerType === 'mouse') setSel(i); }}>
+            <span className="sa-rev__track"><i style={{ height: x.sum ? `${Math.max(3, (x.sum / max) * 100)}%` : 0 }} /></span>
+            <small>{monthName(x.month).slice(0, 3)}</small>
+          </button>
+        ))}
+      </div>
+      <p className="st-muted">Jami tushum: {money(total)}</p>
+    </section>
+  );
+}
+
+function NeedsAttention({ list }: { list: Attention[] }) {
+  return (
+    <section className="st-card" aria-labelledby="sa-att">
+      <h2 id="sa-att" className="st-card__title"><i className="fa-solid fa-phone" aria-hidden="true" /> Qo'ng'iroq qilish kerak</h2>
+      {!list.length ? <p className="st-muted">Yaqin 7 kunda obunasi tugaydigan do'kon yo'q.</p> : (
+        <ul className="sa-list sa-att">
+          {list.map((x) => (
+            <li key={x.id}>
+              <span><b>{x.name}</b><small className={x.days_left < 0 ? 'tone-danger' : undefined}>
+                {x.days_left < 0 ? `Obuna ${dateTime(x.expires_at).slice(0, 10)} da tugagan` : x.days_left === 0 ? 'Obuna bugun tugaydi' : `Obuna ${x.days_left} kundan keyin tugaydi`}</small></span>
+              <ContactLinks phone={x.phone} name={x.name} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function Tarifs() {
   const toast = useToast();
   const confirm = useConfirm();
   const list = useAsync(() => api<Tarif[]>('/api/superadmin/tarifs'));
-  const [f, setF] = useState({ name: '', months: '', price: '' });
+  const empty = { id: 0, name: '', months: '', price: '' };
+  const [f, setF] = useState(empty);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const add = async () => {
+  const save = async () => {
     const months = Number(f.months), price = Number(f.price);
     if (!f.name.trim() || !(months > 0) || !(price > 0)) { setErr('Nomi, oy soni va narxini yozing'); return; }
     setBusy(true); setErr(null);
     try {
-      await api('/api/superadmin/tarifs', 'POST', { name: f.name.trim(), months, price });
-      toast.show(`"${f.name.trim()}" tarifi qo'shildi`, 'success');
-      setF({ name: '', months: '', price: '' }); list.reload();
+      await api(`/api/superadmin/tarifs${f.id ? `/${f.id}` : ''}`, f.id ? 'PATCH' : 'POST', { name: f.name.trim(), months, price });
+      toast.show(f.id ? 'Tarif saqlandi' : `"${f.name.trim()}" tarifi qo'shildi`, 'success');
+      setF(empty); list.reload();
     } catch (e) { setErr(e instanceof ApiError ? e.message : 'Saqlanmadi'); }
     finally { setBusy(false); }
   };
   const del = async (t: Tarif) => {
     if (!(await confirm({ title: 'Tarifni o\'chirish', message: `"${t.name}" o'chirilsinmi?`, confirmText: "O'chirish", danger: true }))) return;
-    try { await api(`/api/superadmin/tarifs/${t.id}`, 'DELETE'); toast.show("O'chirildi", 'success'); list.reload(); }
+    try { await api(`/api/superadmin/tarifs/${t.id}`, 'DELETE'); toast.show("O'chirildi", 'success'); if (f.id === t.id) setF(empty); list.reload(); }
     catch (e) { toast.show(e instanceof ApiError ? e.message : "O'chirilmadi", 'error'); }
   };
+
+  // Uzoq muddatli tarif 1 oylikka nisbatan qancha arzon — do'kon egasiga aytish uchun
+  const base = list.data?.find((t) => t.months === 1)?.price;
+  const saving = (t: Tarif) => (base && t.months > 1 ? Math.round((1 - t.price / t.months / base) * 100) : 0);
 
   return (
     <section className="st-card" aria-labelledby="sa-tarifs">
@@ -63,20 +135,22 @@ function Tarifs() {
       {list.loading && !list.data ? <Skeleton height={80} radius={12} /> : !list.data?.length ? <p className="st-muted">Tarif yo'q — do'konlar to'lov qila olmaydi. Birinchisini qo'shing.</p> : (
         <ul className="sa-list">
           {list.data.map((t) => (
-            <li key={t.id}>
-              <span><b>{t.name}</b><small>{t.months} oy · oyiga {money(t.price / t.months, false)}</small></span>
+            <li key={t.id} className={f.id === t.id ? 'is-edit' : undefined}>
+              <span><b>{t.name} {saving(t) > 0 && <Badge tone="green">{saving(t)}% arzon</Badge>}</b><small>{t.months} oy · oyiga {money(t.price / t.months, false)}</small></span>
               <b>{money(t.price)}</b>
+              <IconButton icon="fa-pen" label={`${t.name} — tahrirlash`} onClick={() => { setErr(null); setF({ id: t.id, name: t.name, months: String(t.months), price: String(t.price) }); }} />
               <IconButton icon="fa-trash-can" label={`${t.name} — o'chirish`} className="inv-danger-icon" onClick={() => del(t)} />
             </li>
           ))}
         </ul>
       )}
-      <form className="sa-tarif-form" onSubmit={(e) => { e.preventDefault(); add(); }} noValidate>
+      <form className="sa-tarif-form" onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
         <Field label="Nomi" placeholder="Masalan: 3 oy" value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); setErr(null); }} maxLength={40} />
         <NumField label="Oy" decimals={false} value={f.months} onValue={(v) => { setF({ ...f, months: v }); setErr(null); }} placeholder="1" maxLength={3} />
         <NumField label="Narx" isMoney decimals={false} value={f.price} onValue={(v) => { setF({ ...f, price: v }); setErr(null); }} placeholder="99000" />
-        <Button type="submit" icon="fa-plus" loading={busy}>Qo'shish</Button>
+        <Button type="submit" icon={f.id ? 'fa-check' : 'fa-plus'} loading={busy}>{f.id ? 'Saqlash' : "Qo'shish"}</Button>
       </form>
+      {!!f.id && <Button variant="ghost" size="sm" onClick={() => { setF(empty); setErr(null); }}>Tahrirni bekor qilish</Button>}
       {err && <div className="au-err" role="alert">{err}</div>}
     </section>
   );

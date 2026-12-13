@@ -3,11 +3,14 @@ import { api, ApiError } from '@/lib/api';
 import { dateTime } from '@/lib/format';
 import { impersonate } from '@/lib/session';
 import { useAsync } from '@/lib/useAsync';
-import { Badge, Button, EmptyState, Field, Modal, Page, Skeleton, Tabs, useConfirm, useToast } from '@/components/ui';
+import { Badge, Button, EmptyState, Field, Modal, Page, Select, Skeleton, Tabs, useConfirm, useToast } from '@/components/ui';
+import { ContactLinks } from './ContactLinks';
 import './superadmin.css';
 
-interface Store { id: number; name: string; phone: string | null; address: string | null; is_active: boolean; emp_count: number; payment_status: string; expires_at: string | null; days_left: number | null; created_at: string | null }
+interface Store { id: number; name: string; phone: string | null; address: string | null; is_active: boolean; emp_count: number; payment_status: string; expires_at: string | null; days_left: number | null; created_at: string | null; product_count: number; sales_7d: number; last_sale_at: string | null }
 interface Emp { id: number; full_name: string; username: string; role: string; is_active: boolean }
+type Sort = 'new' | 'expiry' | 'active';
+const SORTS: { value: Sort; label: string }[] = [{ value: 'new', label: 'Yangilari oldin' }, { value: 'expiry', label: 'Muddati yaqinlari oldin' }, { value: 'active', label: 'Faollari oldin' }];
 type F = 'all' | 'soon' | 'expired' | 'pending' | 'blocked';
 
 function state(s: Store): { key: F | 'ok'; label: string; tone: 'green' | 'amber' | 'red' | 'gray' } {
@@ -22,18 +25,23 @@ export function SuperStores() {
   const list = useAsync(() => api<Store[]>('/api/superadmin/stores'));
   const [q, setQ] = useState('');
   const [f, setF] = useState<F>('all');
+  const [sort, setSort] = useState<Sort>('new');
   const [openId, setOpenId] = useState<number | null>(null);
   const all = useMemo(() => list.data ?? [], [list.data]);
   const cnt = (k: F) => all.filter((s) => state(s).key === k).length;
   const rows = useMemo(() => all
     .filter((s) => f === 'all' || state(s).key === f)
-    .filter((s) => !q.trim() || s.name.toLowerCase().includes(q.trim().toLowerCase()) || (s.phone ?? '').includes(q.trim())), [all, f, q]);
+    .filter((s) => !q.trim() || s.name.toLowerCase().includes(q.trim().toLowerCase()) || (s.phone ?? '').includes(q.trim()))
+    .sort((a, b) => (sort === 'expiry' ? (a.days_left ?? 1e9) - (b.days_left ?? 1e9) : sort === 'active' ? b.sales_7d - a.sales_7d : 0)), [all, f, q, sort]);
   const opened = all.find((s) => s.id === openId) ?? null;
 
   return (
     <Page title="Do'konlar" sub={`${all.length} ta do'kon`}
           toolbar={<>
-            <Field icon="fa-magnifying-glass" type="search" placeholder="Nomi yoki telefon" aria-label="Do'kon qidirish" value={q} onChange={(e) => setQ(e.target.value)} />
+            <div className="sa-filter">
+              <Field icon="fa-magnifying-glass" type="search" placeholder="Nomi yoki telefon" aria-label="Do'kon qidirish" value={q} onChange={(e) => setQ(e.target.value)} />
+              <Select<Sort> bare aria-label="Saralash" value={sort} onChange={setSort} options={SORTS} />
+            </div>
             <div className="period-tabs"><Tabs label="Holat" value={f} onChange={setF}
               items={[{ value: 'all', label: 'Hammasi', count: all.length }, { value: 'soon', label: 'Tugayapti', count: cnt('soon') }, { value: 'expired', label: 'Tugagan', count: cnt('expired') }, { value: 'pending', label: "To'lov kutilmoqda", count: cnt('pending') }, { value: 'blocked', label: 'Bloklangan', count: cnt('blocked') }]} /></div>
           </>}>
@@ -47,7 +55,7 @@ export function SuperStores() {
                 <li key={s.id}>
                   <button type="button" className={`rp-row rp-row--btn${s.is_active ? '' : ' is-off'}`} onClick={() => setOpenId(s.id)}>
                     <span className="rp-row__ava rp-row__ava--sup">{s.name.charAt(0).toUpperCase()}</span>
-                    <div className="rp-row__main"><b>{s.name}</b><small>{s.phone || "Telefon yo'q"} · {s.emp_count} xodim · {dateTime(s.created_at).slice(0, 10)}</small></div>
+                    <div className="rp-row__main"><b>{s.name}</b><small>{s.phone || "Telefon yo'q"} · {s.product_count} tovar · {s.sales_7d ? `7 kunda ${s.sales_7d} chek` : 'Sotuv yo\'q'}</small></div>
                     <Badge tone={st.tone}>{st.label}</Badge>
                   </button>
                 </li>
@@ -103,7 +111,13 @@ function StoreModal({ store, onClose, onChanged }: { store: Store | null; onClos
     <Modal open onClose={onClose} title={store.name} wide>
       <div className="rp-sup">
         <div className="sa-store-head"><Badge tone={st.tone}>{st.label}</Badge>
-          <span className="st-muted">{store.expires_at ? `Obuna: ${dateTime(store.expires_at).slice(0, 10)} gacha` : 'Muddatsiz'}</span></div>
+          <span className="st-muted">{store.expires_at ? `Obuna: ${dateTime(store.expires_at).slice(0, 10)} gacha` : 'Muddatsiz'}</span>
+          <ContactLinks phone={store.phone} name={store.name} /></div>
+        <div className="sa-use">
+          <div><b>{store.product_count}</b><span>Tovar</span></div>
+          <div><b>{store.sales_7d}</b><span>Chek, 7 kunda</span></div>
+          <div><b>{store.last_sale_at ? dateTime(store.last_sale_at) : '—'}</b><span>Oxirgi sotuv</span></div>
+        </div>
         <dl className="st-dl">
           <div><dt>Telefon</dt><dd>{store.phone ? <a href={`tel:${store.phone}`}>{store.phone}</a> : '—'}</dd></div>
           <div><dt>Manzil</dt><dd>{store.address || '—'}</dd></div>

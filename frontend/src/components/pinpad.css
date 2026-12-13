@@ -1,0 +1,25 @@
+/* ═══ PIN raqamlari ═══ — kirish sahifasi va ilova qulfi uchun bitta ko'rinish */
+.pinpad {
+  --key: clamp(58px, min(20vw, 10.5vh), 78px);
+  display: grid; grid-template-columns: repeat(3, var(--key)); gap: clamp(10px, 1.9vh, 18px) clamp(16px, 6vw, 28px);
+  justify-content: center; width: 100%;
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.pinpad__key {
+  position: relative; width: var(--key); height: var(--key); padding: 0; border-radius: 50%; border: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--surface2); color: var(--text); font-family: inherit; font-size: calc(var(--key) * .4); font-weight: 600; line-height: 1;
+  font-variant-numeric: tabular-nums; cursor: pointer; touch-action: none;
+  transition: background .18s ease-out, transform .18s ease-out;
+}
+/* Ko'rinadigan doiradan kattaroq bosish maydoni — tugmalar orasiga tegsa ham yaqinidagisi bosiladi */
+.pinpad__key::before { content: ''; position: absolute; inset: -5px -8px; }
+.pinpad__key.is-press, .pinpad__key:active { background: var(--primary); color: #fff; transform: scale(.94); transition: none; }
+@media (hover: hover) and (pointer: fine) { .pinpad__key:hover:not(.is-press):not(:active) { background: var(--primary-s); } }
+.pinpad__key--fn { background: transparent; color: var(--text2); font-size: calc(var(--key) * .32); }
+.pinpad__key--ok { background: var(--primary); color: #fff; font-size: calc(var(--key) * .3); }
+.pinpad__key i { pointer-events: none; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .pinpad { --key: clamp(44px, calc((var(--app-full) - 110px) / 4), 60px); gap: 8px 20px; }
+}
+@media (prefers-reduced-motion: reduce) { .pinpad__key, .pinpad__key.is-press { transition: none; transform: none; } }

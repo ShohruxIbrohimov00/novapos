@@ -67,11 +67,42 @@ def get_stats(
     db:    Session         = Depends(get_db),
     admin: models.Employee = Depends(verify_super_admin),
 ):
+    S, R  = models.Store, models.SubscriptionRequest
+    now   = now_tashkent()
+    month = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    first = month - relativedelta(months=5)
+
+    # Tushum — tasdiqlangan sana bo'yicha (eski yozuvlarda u yo'q bo'lsa — yuborilgan sana), oxirgi 6 oy
+    paid_at = func.coalesce(R.reviewed_at, R.created_at)
+    months  = {(first + relativedelta(months=i)).strftime("%Y-%m"): {"sum": 0, "count": 0} for i in range(6)}
+    for at, amount in db.query(paid_at, R.amount).filter(R.status == "approved", paid_at >= first):
+        m = months.get(at.strftime("%Y-%m"))
+        if m:
+            m["sum"] += int(amount or 0); m["count"] += 1
+
+    # E'tibor kerak: obunasi 7 kun ichida tugaydigan yoki oxirgi 30 kunda tugagan do'konlar
+    soon = (db.query(S).filter(S.is_active == True, S.payment_status != "pending",
+                               S.subscription_expires_at.isnot(None),
+                               S.subscription_expires_at >= now - relativedelta(days=30),
+                               S.subscription_expires_at <= now + relativedelta(days=7))
+            .order_by(S.subscription_expires_at).limit(20).all())
     return {
-        "total_stores":      db.query(models.Store).count(),
-        "active_stores":     db.query(models.Store).filter(models.Store.is_active == True).count(),
-        "pending_requests":  db.query(models.SubscriptionRequest).filter(models.SubscriptionRequest.status == "pending").count(),
-        "total_revenue":     int(db.query(func.coalesce(func.sum(models.SubscriptionRequest.amount), 0)).filter(models.SubscriptionRequest.status == "approved").scalar() or 0),
+        "total_stores":      db.query(S).count(),
+        "active_stores":     db.query(S).filter(S.is_active == True,
+                                                (S.subscription_expires_at.is_(None)) | (S.subscription_expires_at >= now)).count(),
+        "pending_requests":  db.query(R).filter(R.status == "pending").count(),
+        "total_revenue":     int(db.query(func.coalesce(func.sum(R.amount), 0)).filter(R.status == "approved").scalar() or 0),
+        "new_stores_month":  db.query(S).filter(S.created_at >= month).count(),
+        # Haqiqatan ishlatayotganlar: oxirgi 7 kunda kamida bitta chek
+        "selling_stores":    db.query(func.count(func.distinct(models.Sale.store_id)))
+                               .filter(models.Sale.created_at >= now - relativedelta(days=7)).scalar() or 0,
+        "catalog_total":     db.query(models.CatalogProduct).filter(models.CatalogProduct.status != "hidden").count(),
+        "revenue_months":    [{"month": k, **v} for k, v in months.items()],
+        "attention": [
+            {"id": s.id, "name": s.name, "phone": s.phone, "expires_at": s.subscription_expires_at.isoformat(),
+             "days_left": (s.subscription_expires_at - now).days}
+            for s in soon
+        ],
     }
 
 
@@ -127,8 +158,13 @@ def update_tarif(
         if db.query(models.Tarif).filter(models.Tarif.name == new, models.Tarif.id != tarif_id).first():
             raise HTTPException(400, f"'{new}' band")
         t.name = new
-    if "months" in data: t.months = int(data["months"])
-    if "price"  in data: t.price  = float(data["price"])
+    try:
+        months = int(data.get("months", t.months)); price = float(data.get("price", t.price))
+    except (ValueError, TypeError):
+        raise HTTPException(400, "Oy soni va narx raqam bo'lsin")
+    if months <= 0 or price <= 0:
+        raise HTTPException(400, "Oy soni va narx musbat bo'lsin")
+    t.months, t.price = months, price
     db.commit(); db.refresh(t)
     return {"id": t.id, "name": t.name, "months": t.months, "price": int(t.price)}
 
@@ -293,8 +329,17 @@ def get_stores(
         .group_by(models.Employee.store_id).all()
     )
     now = now_tashkent()
+    prod_counts = dict(db.query(models.Product.store_id, func.count(models.Product.id))
+                       .filter(models.Product.is_deleted == False).group_by(models.Product.store_id).all())
+    # Faollik: faqat cheklar SONI va oxirgi sotuv vaqti (do'kon savdosi summasi ko'rsatilmaydi)
+    sales_7d = dict(db.query(models.Sale.store_id, func.count(models.Sale.id))
+                    .filter(models.Sale.created_at >= now - relativedelta(days=7)).group_by(models.Sale.store_id).all())
+    last_sale = dict(db.query(models.Sale.store_id, func.max(models.Sale.created_at)).group_by(models.Sale.store_id).all())
     return [
         {
+            "product_count":  prod_counts.get(s.id, 0),
+            "sales_7d":       sales_7d.get(s.id, 0),
+            "last_sale_at":   last_sale[s.id].isoformat() if last_sale.get(s.id) else None,
             "id":             s.id,
             "name":           s.name,
             "phone":          s.phone,
@@ -589,6 +634,47 @@ def catalog_unlock(item_id: int, db: Session = Depends(get_db), _: models.Employ
         return {"deleted": True}
     db.refresh(item)
     return catalog.to_admin_dict(item)
+
+
+class CatalogCreate(BaseModel):
+    barcode:       str = Field(max_length=20)
+    name:          str = Field(max_length=255)
+    unit_type:     str = "dona"
+    category_name: Optional[str] = Field(None, max_length=100)
+
+
+@router.post("/catalog", status_code=201)
+def catalog_create(data: CatalogCreate, db: Session = Depends(get_db), _: models.Employee = Depends(verify_super_admin)):
+    """Umumiy bazaga qo'lda mahsulot qo'shish — darhol tasdiqlangan."""
+    code, name = data.barcode.strip(), " ".join(data.name.split())
+    if not catalog.is_global_barcode(code):
+        raise HTTPException(400, "Shtrix-kod noto'g'ri: zavod kodi bo'lsin (8, 12, 13 yoki 14 raqam)")
+    if not name:
+        raise HTTPException(400, "Nomini yozing")
+    if data.unit_type not in catalog.UNITS:
+        raise HTTPException(400, "Noto'g'ri o'lchov birligi")
+    if db.query(models.CatalogProduct.id).filter(models.CatalogProduct.barcode == code).first():
+        raise HTTPException(409, "Bu kod bazada bor — qidiruvdan topib tahrirlang")
+    item = models.CatalogProduct(barcode=code, name=name, unit_type=data.unit_type, status="verified", locked=True,
+                                 category_name=(data.category_name or "").strip() or None, store_count=0)
+    db.add(item); db.commit(); db.refresh(item)
+    return catalog.to_admin_dict(item)
+
+
+class CatalogBulk(BaseModel):
+    ids:    list[int] = Field(min_length=1, max_length=500)
+    status: str
+
+
+@router.post("/catalog/bulk")
+def catalog_bulk(data: CatalogBulk, db: Session = Depends(get_db), _: models.Employee = Depends(verify_super_admin)):
+    """Bir nechta yozuvni birdaniga tasdiqlash yoki yashirish."""
+    if data.status not in ("verified", "hidden"):
+        raise HTTPException(400, "Noto'g'ri holat")
+    n = (db.query(models.CatalogProduct).filter(models.CatalogProduct.id.in_(data.ids))
+         .update({"status": data.status, "locked": True, "updated_at": now_tashkent()}, synchronize_session=False))
+    db.commit()
+    return {"updated": n}
 
 
 @router.post("/catalog/rebuild")

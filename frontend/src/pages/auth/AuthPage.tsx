@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { api, ApiError } from '@/lib/api';
 import { hasKeyboard } from '@/lib/device';
 import { forgetPin, markUnlocked, rememberPin } from '@/lib/appLock';
+import { PinPad } from '@/components/PinPad';
 import { passwordProblem, pinProblem } from '@/lib/passwordRules';
 import { isStandalone, listDevices, removeDevice, saveDevice, type DeviceCred } from '@/lib/trustedDevice';
 import { useTheme } from '@/lib/theme';
@@ -126,13 +127,18 @@ function LoginForm({ t, lang }: { t: Dict; lang: Lang }) {
   const [pwd, setPwd] = useState('');
   const [show, setShow] = useState(false);
   const [caps, setCaps] = useState(false);
-  const [pin, setPin] = useState('');
+  const [pin, setPinState] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [shake, setShake] = useState(false);
   const userRef = useRef<HTMLInputElement>(null);
   const pwdRef = useRef<HTMLInputElement>(null);
   const pinRef = useRef<HTMLInputElement>(null);
+  // PIN'ning asli — ref'da: tez terilganda (ekran qayta chizilib ulgurmasdan) raqam yo'qolmaydi
+  const buf = useRef('');
+  const pinBusy = useRef(false);
+
+  const setPin = (v: string) => { buf.current = v; setPinState(v); };
 
   // Fokus: login yo'q bo'lsa — loginga, aks holda parol/PIN'ga (telefonda klaviatura o'zi chiqmasin — faqat PIN tugmalari)
   useEffect(() => {
@@ -143,7 +149,7 @@ function LoginForm({ t, lang }: { t: Dict; lang: Lang }) {
   }, [mode, editUser, who]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fail = (msg: string) => {
-    setErr(msg); setBusy(false);
+    setErr(msg); setBusy(false); pinBusy.current = false;
     if (mode === 'pin') { setPin(''); setShake(true); setTimeout(() => setShake(false), 450); if (hasKeyboard()) pinRef.current?.focus(); }
   };
 
@@ -153,9 +159,9 @@ function LoginForm({ t, lang }: { t: Dict; lang: Lang }) {
   };
 
   const submitPin = async (p: string) => {
-    if (!who || busy) return;
+    if (!who || pinBusy.current) return;
     if (p.length < 4) { setErr(t.errPin); return; }
-    setBusy(true); setErr(null);
+    pinBusy.current = true; setBusy(true); setErr(null);
     try {
       const r = await api<TokenResp>('/api/auth/device-login', 'POST', { device_id: who.id, device_secret: who.secret, pin_code: p });
       saveDevice(who, { ...r.user_info, full_name: String(r.user_info.full_name ?? who.full_name), store_name: String(r.user_info.store_name ?? who.store_name ?? '') }, p.length);
@@ -167,7 +173,7 @@ function LoginForm({ t, lang }: { t: Dict; lang: Lang }) {
         const rest = listDevices();
         setDevs(rest); setWho(rest[0] ?? null);
         toPassword(who.username);
-        setBusy(false);
+        setBusy(false); pinBusy.current = false;
         setErr(errorText(e, t, lang, t.errGeneric));
         return;
       }
@@ -190,14 +196,13 @@ function LoginForm({ t, lang }: { t: Dict; lang: Lang }) {
   };
 
   const press = (k: string) => {
-    if (busy) return;
+    if (pinBusy.current) return;
     setErr(null);
-    if (k === 'del') { setPin((p) => p.slice(0, -1)); return; }
+    if (k === 'del') { setPin(buf.current.slice(0, -1)); return; }
     if (k === 'clr') { setPin(''); return; }
-    if (pin.length >= 8) return;
-    const next = pin + k;
-    setPin(next);
-    if (who?.pin_len && next.length === who.pin_len) void submitPin(next);   // PIN uzunligi ma'lum — o'zi tekshiriladi
+    if (buf.current.length >= 8) return;
+    setPin(buf.current + k);
+    if (who?.pin_len && buf.current.length === who.pin_len) void submitPin(buf.current);   // PIN uzunligi ma'lum — o'zi tekshiriladi
   };
 
   const pick = (d: DeviceCred) => { setWho(d); setPin(''); setErr(null); };
@@ -256,14 +261,10 @@ function LoginForm({ t, lang }: { t: Dict; lang: Lang }) {
                      setPin(v); setErr(null);
                      if (who.pin_len && v.length === who.pin_len) void submitPin(v);
                    }} />
-            <div className="ap-pad">
-              {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clr', '0', 'del'].map((k) => (
-                <button key={k} type="button" className={`ap-key${k.length > 1 ? ' ap-key--fn' : ''}`} onClick={() => press(k)}
-                        disabled={busy && k !== 'del'} aria-label={k === 'del' ? t.pinDel : k === 'clr' ? t.pinClear : k}>
-                  {k === 'del' ? <i className="fa-solid fa-delete-left" aria-hidden="true" /> : k === 'clr' ? 'C' : k}
-                </button>
-              ))}
-            </div>
+            <PinPad busy={busy} onKey={press} keys={['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clr', '0', 'del'].map((k) => (
+              k === 'del' ? { k, label: t.pinDel, className: 'pinpad__key--fn', content: <i className="fa-solid fa-delete-left" aria-hidden="true" /> }
+                : k === 'clr' ? { k, label: t.pinClear, className: 'pinpad__key--fn', content: 'C' }
+                : { k, label: k }))} />
           </div>
 
           <Button type="submit" size="lg" block loading={busy}>{t.signIn}</Button>

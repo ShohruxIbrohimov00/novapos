@@ -303,7 +303,7 @@ ALLOWED_ORIGINS=https://pos.sizningbrend.uz
 SUPERADMIN_USERNAME=sizning_loginingiz
 SUPERADMIN_PASSWORD=Juda_Kuchli_Parol_2026!
 SUPERADMIN_FULLNAME=Ism Familiya
-GEMINI_API_KEY=
+GROQ_API_KEY=
 ```
 
 Saqlash: `Ctrl + O`, `Enter`, chiqish: `Ctrl + X`.
@@ -442,7 +442,9 @@ Ishlayotganini tekshirish uchun manzil: `https://pos.sizningbrend.uz/api/health`
 | `SUPERADMIN_USERNAME` | ha | Superadmin logini. **Faqat birinchi ishga tushishda** yaratiladi |
 | `SUPERADMIN_PASSWORD` | ha | Superadmin paroli — kuchli bo'lsin. Keyin `.env` ni o'zgartirish parolni o'zgartirmaydi (13-bo'lim) |
 | `SUPERADMIN_FULLNAME` | yo'q | Superadmin ismi |
-| `GEMINI_API_KEY` | yo'q | AI Scan (rasmdan mahsulot tanish) uchun Google Gemini kaliti. Bo'lmasa AI Scan ishlamaydi, qolgan hammasi ishlaydi |
+| `GROQ_API_KEY` | yo'q | AI orqali qo'shish (faktura rasmidan tovarlarni o'qish) uchun Groq kaliti. Kalit bo'lmasa faqat shu imkoniyat ishlamaydi |
+| `GROQ_VISION_MODEL` | yo'q | Groq modeli (rasm o'qiy oladigan), standart `qwen/qwen3.8-27b` |
+| `GEMINI_API_KEY` | yo'q | Groq o'rniga Google Gemini (faqat `GROQ_API_KEY` bo'sh bo'lsa ishlatiladi) |
 | `AI_PHOTO_MONTHLY_LIMIT` | yo'q | Rasmdan AI orqali kiritish — har do'konga oyiga nechta (standart `10`). Faqat muvaffaqiyatli tahlil hisoblanadi. Excel orqali kiritish cheksiz |
 | `RATE_LIMIT_LOGIN` | yo'q | Login urinishlari cheklovi, standart `5/minute` |
 
@@ -848,7 +850,7 @@ Nimalar tekshiriladi:
 
 - Ikonkalar: Font Awesome Free (`webapp/static/vendor/fontawesome/LICENSE.txt`)
 - Shriftlar: Plus Jakarta Sans, JetBrains Mono — SIL Open Font License
-- React, React Router, html5-qrcode — o'z litsenziyalari bo'yicha (MIT / Apache-2.0)
+- React, React Router, zxing-wasm — o'z litsenziyalari bo'yicha (MIT / Apache-2.0)
 
 ### Avtomatik testlar
 

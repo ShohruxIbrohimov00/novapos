@@ -235,7 +235,7 @@ export function NewProductPage() {
             <i className={`fa-solid ${hit.verified ? 'fa-circle-check' : 'fa-circle-info'}`} aria-hidden="true" />
             <div>
               <b>NovaPOS bazasidan topildi</b>
-              <span>{hit.verified ? "Nomi va birligi to'ldirildi — narx va sonini kiriting." : "Bitta do'kon taklifi — nomini tekshirib oling."}</span>
+              <span>{hit.verified ? "Nomi va birligi to'ldirildi — narx va sonini kiriting." : "Nomini tekshiring, keyin narx va sonini kiriting."}</span>
               {hitCatMissing && (
                 <Button size="sm" variant="ghost" icon="fa-plus" loading={catBusy} onClick={createHitCat}>
                   Kategoriya yaratish: {hit.category_name}
