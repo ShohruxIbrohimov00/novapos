@@ -21,8 +21,9 @@ async function endServerSession(): Promise<void> {
 /**
  * Yuborilmagan oflayn sotuvlar bo'lsa — chiqilmaydi (ular boshqa foydalanuvchi
  * nomidan yuborilib qolmasin). Aks holda: API keshi, token va savat tozalanadi.
+ * otherUser — "Boshqa foydalanuvchi": eslab qolingan xodimning PIN oynasi emas, bo'sh login va parol ochiladi.
  */
-export async function logout(): Promise<LogoutResult> {
+export async function logout({ otherUser = false } = {}): Promise<LogoutResult> {
   let n = 0;
   try { n = await pendingCount(); } catch { /* IDB yo'q */ }
   if (n > 0) {
@@ -56,7 +57,7 @@ export async function logout(): Promise<LogoutResult> {
   clearSession();
   try { ['pos_cart_v2', 'nova_pin_lock_v1', 'nova_pin_lock_fails'].forEach((k) => localStorage.removeItem(k)); } catch { /* xotira yopiq */ }
   try { sessionStorage.removeItem('nova_unlocked'); } catch { /* yopiq */ }
-  location.href = '/app/login';
+  location.href = otherUser ? '/app/login?other=1' : '/app/login';
   return { ok: true };
 }
 

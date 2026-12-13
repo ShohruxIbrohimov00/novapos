@@ -120,12 +120,14 @@ export function AuthPage() {
 function LoginForm({ t, lang }: { t: Dict; lang: Lang }) {
   // O'rnatilgan ilova: shu qurilmada eslab qolingan xodimlar — PIN bilan. Brauzer: faqat login + parol.
   const app = useMemo(isStandalone, []);
+  // Qulf ekranidagi "Boshqa foydalanuvchi" — darhol bo'sh login va parol (PIN oynasi emas)
+  const [other] = useState(() => new URLSearchParams(location.search).has('other'));
   const [devs, setDevs] = useState<DeviceCred[]>(listDevices);
   const [who, setWho] = useState<DeviceCred | null>(() => devs[0] ?? null);
-  const [mode, setMode] = useState<'pwd' | 'pin'>(devs.length ? 'pin' : 'pwd');
+  const [mode, setMode] = useState<'pwd' | 'pin'>(devs.length && !other ? 'pin' : 'pwd');
   const remembered = useMemo(savedUser, []);
-  const [user, setUser] = useState(devs.length ? '' : remembered);
-  const [editUser, setEditUser] = useState(devs.length ? true : !remembered);   // eslab qolingan login — chip ko'rinishida
+  const [user, setUser] = useState(devs.length || other ? '' : remembered);
+  const [editUser, setEditUser] = useState(devs.length || other ? true : !remembered);   // eslab qolingan login — chip ko'rinishida
   const [pwd, setPwd] = useState('');
   const [show, setShow] = useState(false);
   const [caps, setCaps] = useState(false);

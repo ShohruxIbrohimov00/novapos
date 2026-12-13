@@ -109,7 +109,7 @@ function LockScreen({ onOpen }: { onOpen: () => void }) {
 
   const other = async () => {
     setLeaving(true);
-    const r = await logout();
+    const r = await logout({ otherUser: true });
     if (!r.ok) { setLeaving(false); setErr(`${r.pending} ta oflayn sotuv hali yuborilmagan. Avval PIN bilan kirib, internetga ulaning.`); }
   };
 
@@ -136,7 +136,7 @@ function LockScreen({ onOpen }: { onOpen: () => void }) {
           { k: 'ok', label: 'Kirish', className: 'pinpad__key--ok', content: <i className={`fa-solid ${busy ? 'fa-spinner fa-spin' : 'fa-arrow-right'}`} aria-hidden="true" /> },
         ]} />
         <button type="button" className="ap-link lock__other" onClick={other} disabled={leaving}>
-          <i className="fa-solid fa-right-from-bracket" aria-hidden="true" /> Boshqa foydalanuvchi
+          <i className={`fa-solid ${leaving ? 'fa-spinner fa-spin' : 'fa-right-from-bracket'}`} aria-hidden="true" /> Boshqa foydalanuvchi
         </button>
       </div>
     </div>
